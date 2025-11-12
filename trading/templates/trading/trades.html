@@ -1,0 +1,324 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Trade Journal - Charles Schwab Futures{% endblock %}
+
+{% block content %}
+<h1 style="margin-bottom: 2rem; color: #2c3e50;">Trade Journal</h1>
+
+<!-- Summary Statistics -->
+<div class="card">
+    <h2>Performance Summary</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; margin-top: 1.5rem;">
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Completed Trades</div>
+            <div style="font-size: 1.5rem; font-weight: 600;">{{ total_completed_trades }}</div>
+        </div>
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Win Rate</div>
+            <div style="font-size: 1.5rem; font-weight: 600; {% if win_rate >= 50 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                {{ win_rate|floatformat:1 }}%
+            </div>
+            <div style="color: #999; font-size: 0.875rem; margin-top: 0.25rem;">{{ winning_trades }}W / {{ losing_trades }}L</div>
+        </div>
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Total P&L</div>
+            <div style="font-size: 1.5rem; font-weight: 600; {% if total_pl > 0 %}color: #27ae60;{% elif total_pl < 0 %}color: #e74c3c;{% endif %}">
+                ${{ total_pl|floatformat:2 }}
+            </div>
+        </div>
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Avg Win</div>
+            <div style="font-size: 1.5rem; font-weight: 600; color: #27ae60;">
+                ${{ avg_win|floatformat:2 }}
+            </div>
+        </div>
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Avg Loss</div>
+            <div style="font-size: 1.5rem; font-weight: 600; color: #e74c3c;">
+                ${{ avg_loss|floatformat:2 }}
+            </div>
+        </div>
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Risk/Reward</div>
+            <div style="font-size: 1.5rem; font-weight: 600;">
+                {% if avg_loss > 0 %}
+                    {{ avg_win|floatformat:0|add:"0"|floatformat:0 }}:{{ avg_loss|floatformat:0 }}
+                {% else %}
+                    N/A
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card">
+    <h3>Filter Trades</h3>
+    <form method="get" style="display: flex; gap: 1rem; align-items: end; flex-wrap: wrap;">
+        <div>
+            <label for="symbol" style="display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.875rem;">Symbol</label>
+            <select name="symbol" id="symbol"
+                    style="padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem; min-width: 150px;">
+                <option value="">All Symbols</option>
+                {% for sym in symbols %}
+                <option value="{{ sym }}" {% if sym == selected_symbol %}selected{% endif %}>{{ sym }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="outcome" style="display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.875rem;">Outcome</label>
+            <select name="outcome" id="outcome"
+                    style="padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem; min-width: 150px;">
+                <option value="all" {% if selected_outcome == 'all' %}selected{% endif %}>All Trades</option>
+                <option value="win" {% if selected_outcome == 'win' %}selected{% endif %}>Winners Only</option>
+                <option value="loss" {% if selected_outcome == 'loss' %}selected{% endif %}>Losers Only</option>
+            </select>
+        </div>
+        <div>
+            <button type="submit"
+                    style="background: #3498db; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 4px; font-size: 1rem; cursor: pointer; font-weight: 600;">
+                Apply Filters
+            </button>
+            <a href="?"
+               style="display: inline-block; background: #95a5a6; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 4px; font-size: 1rem; text-decoration: none; font-weight: 600; margin-left: 0.5rem;">
+                Clear
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Trade Journal Entries -->
+<div class="card">
+    <h2>Completed Trades</h2>
+    <p style="color: #666; margin-bottom: 1.5rem;">
+        Detailed view of all completed round-trip trades with entry/exit analysis and performance metrics.
+    </p>
+
+    {% if trade_journal %}
+    <div style="display: grid; gap: 1.5rem;">
+        {% for trade in trade_journal %}
+        <div style="border: 2px solid {% if trade.outcome == 'WIN' %}#27ae60{% elif trade.outcome == 'LOSS' %}#e74c3c{% else %}#95a5a6{% endif %}; border-radius: 8px; padding: 1.5rem; background: #fff;">
+            <!-- Header Row -->
+            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+                        <h3 style="margin: 0; color: #2c3e50; font-size: 1.5rem;">{{ trade.symbol }}</h3>
+                        <span style="background: {% if trade.type == 'LONG' %}#3498db{% else %}#e67e22{% endif %}; color: white; padding: 0.25rem 0.75rem; border-radius: 4px; font-size: 0.875rem; font-weight: 600;">
+                            {{ trade.type }}
+                        </span>
+                        <span style="background: {% if trade.outcome == 'WIN' %}#27ae60{% elif trade.outcome == 'LOSS' %}#e74c3c{% else %}#95a5a6{% endif %}; color: white; padding: 0.25rem 0.75rem; border-radius: 4px; font-size: 0.875rem; font-weight: 600;">
+                            {{ trade.outcome }}
+                        </span>
+                    </div>
+                    <div style="color: #666; font-size: 0.875rem;">
+                        {{ trade.quantity }} contract{{ trade.quantity|pluralize }}
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <div style="font-size: 2rem; font-weight: 700; {% if trade.pl > 0 %}color: #27ae60;{% elif trade.pl < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                        {% if trade.pl > 0 %}+{% endif %}${{ trade.pl|floatformat:2 }}
+                    </div>
+                    <div style="font-size: 1.25rem; font-weight: 600; {% if trade.pl_percent > 0 %}color: #27ae60;{% elif trade.pl_percent < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                        {% if trade.pl_percent > 0 %}+{% endif %}{{ trade.pl_percent|floatformat:2 }}%
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trade Details Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-top: 1.5rem;">
+                <!-- Entry Details -->
+                <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                    <div style="color: #27ae60; font-weight: 600; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem;">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M8 2V14M8 2L4 6M8 2L12 6" stroke="#27ae60" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        ENTRY
+                    </div>
+                    <div style="margin-bottom: 0.5rem;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Date & Time</div>
+                        <div style="font-weight: 600;">{{ trade.entry_date|date:"M d, Y" }}</div>
+                        <div style="color: #666; font-size: 0.875rem;">{{ trade.entry_date|date:"g:i A" }}</div>
+                    </div>
+                    <div style="margin-top: 0.75rem;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Price</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #2c3e50;">${{ trade.entry_price|floatformat:2 }}</div>
+                    </div>
+                </div>
+
+                <!-- Exit Details -->
+                <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                    <div style="color: #e74c3c; font-weight: 600; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem;">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M8 14V2M8 14L4 10M8 14L12 10" stroke="#e74c3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        EXIT
+                    </div>
+                    <div style="margin-bottom: 0.5rem;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Date & Time</div>
+                        <div style="font-weight: 600;">{{ trade.exit_date|date:"M d, Y" }}</div>
+                        <div style="color: #666; font-size: 0.875rem;">{{ trade.exit_date|date:"g:i A" }}</div>
+                    </div>
+                    <div style="margin-top: 0.75rem;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Price</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #2c3e50;">${{ trade.exit_price|floatformat:2 }}</div>
+                    </div>
+                </div>
+
+                <!-- Duration & Risk Metrics -->
+                <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                    <div style="color: #3498db; font-weight: 600; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem;">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="8" cy="8" r="6" stroke="#3498db" stroke-width="2"/>
+                            <path d="M8 4V8L11 11" stroke="#3498db" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                        DURATION
+                    </div>
+                    <div style="margin-bottom: 0.5rem;">
+                        {% with days=trade.duration.days hours=trade.duration_hours %}
+                        {% if days > 0 %}
+                            <div style="font-size: 1.25rem; font-weight: 700; color: #2c3e50;">{{ days }} day{{ days|pluralize }}</div>
+                            <div style="color: #666; font-size: 0.875rem;">{{ hours|floatformat:1 }} hours total</div>
+                        {% elif hours >= 1 %}
+                            <div style="font-size: 1.25rem; font-weight: 700; color: #2c3e50;">{{ hours|floatformat:1 }} hours</div>
+                        {% else %}
+                            <div style="font-size: 1.25rem; font-weight: 700; color: #2c3e50;">{{ trade.duration.seconds|divisibleby:60 }} min</div>
+                        {% endif %}
+                        {% endwith %}
+                    </div>
+                    <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #ddd;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Price Move</div>
+                        <div style="font-weight: 600; color: {% if trade.type == 'LONG' %}{% if trade.exit_price > trade.entry_price %}#27ae60{% else %}#e74c3c{% endif %}{% else %}{% if trade.entry_price > trade.exit_price %}#27ae60{% else %}#e74c3c{% endif %}{% endif %}">
+                            {% with move=trade.exit_price|add:trade.entry_price|floatformat:2 %}
+                            ${{ trade.entry_price|floatformat:2 }} → ${{ trade.exit_price|floatformat:2 }}
+                            {% endwith %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Risk Metrics -->
+                <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                    <div style="color: #9b59b6; font-weight: 600; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem;">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M2 14L8 2L14 14H2Z" stroke="#9b59b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M8 6V9M8 11V11.5" stroke="#9b59b6" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                        RISK METRICS
+                    </div>
+                    <div style="display: grid; gap: 0.5rem;">
+                        <div>
+                            <div style="color: #666; font-size: 0.75rem;">Points Captured</div>
+                            <div style="font-weight: 600;">
+                                {{ trade.points_captured|floatformat:2 }}
+                            </div>
+                        </div>
+                        <div>
+                            <div style="color: #666; font-size: 0.75rem;">P&L per Contract</div>
+                            <div style="font-weight: 600;">
+                                ${{ trade.pl_per_contract|floatformat:2 }}
+                            </div>
+                        </div>
+                        <div>
+                            <div style="color: #666; font-size: 0.75rem;">Entry Time</div>
+                            <div style="font-weight: 600;">
+                                {% if trade.entry_date.hour < 12 %}
+                                    Morning ({{ trade.entry_date|date:"g A" }})
+                                {% elif trade.entry_date.hour < 17 %}
+                                    Afternoon ({{ trade.entry_date|date:"g A" }})
+                                {% else %}
+                                    Evening ({{ trade.entry_date|date:"g A" }})
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Price Movement Visualization -->
+            <div style="margin-top: 1.5rem; padding: 1rem; background: linear-gradient(to right,
+                {% if trade.type == 'LONG' %}
+                    {% if trade.pl > 0 %}#e8f5e9 0%, #27ae60 100%{% else %}#ffebee 0%, #e74c3c 100%{% endif %}
+                {% else %}
+                    {% if trade.pl > 0 %}#fff3e0 0%, #e67e22 100%{% endif %}#ffebee 0%, #e74c3c 100%{% endif %}
+                ); border-radius: 6px; position: relative;">
+                <div style="display: flex; justify-content: space-between; align-items: center; color: white; font-weight: 600;">
+                    <div style="background: rgba(0,0,0,0.2); padding: 0.5rem 1rem; border-radius: 4px;">
+                        ENTRY: ${{ trade.entry_price|floatformat:2 }}
+                    </div>
+                    <div style="flex-grow: 1; margin: 0 1rem; border-top: 3px dashed rgba(255,255,255,0.5);"></div>
+                    <div style="background: rgba(0,0,0,0.2); padding: 0.5rem 1rem; border-radius: 4px;">
+                        EXIT: ${{ trade.exit_price|floatformat:2 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <h3>No completed trades found</h3>
+        <p>{% if selected_symbol or selected_outcome != 'all' %}Try adjusting your filters{% else %}Import trade data to see your journal{% endif %}</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Raw Trades Table (Collapsible) -->
+<div class="card">
+    <details>
+        <summary style="cursor: pointer; font-size: 1.25rem; font-weight: 600; padding: 0.5rem 0;">
+            <span style="display: inline-block; transition: transform 0.2s;">▶</span>
+            All Raw Trades ({{ all_trades.count }} total)
+        </summary>
+        <div style="margin-top: 1rem; overflow-x: auto;">
+            {% if all_trades %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date/Time</th>
+                        <th>Symbol</th>
+                        <th>Type</th>
+                        <th>Position</th>
+                        <th>Quantity</th>
+                        <th>Price</th>
+                        <th>Commission</th>
+                        <th>Fees</th>
+                        <th>Net Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for trade in all_trades %}
+                    <tr>
+                        <td>{{ trade.trade_date|date:"Y-m-d H:i" }}</td>
+                        <td><strong>{{ trade.symbol }}</strong></td>
+                        <td><span class="badge badge-{{ trade.trade_type|lower }}">{{ trade.get_trade_type_display }}</span></td>
+                        <td><span class="badge badge-{{ trade.position_type|lower }}">{{ trade.get_position_type_display }}</span></td>
+                        <td>{{ trade.quantity }}</td>
+                        <td>${{ trade.price|floatformat:2 }}</td>
+                        <td>${{ trade.commission|floatformat:2 }}</td>
+                        <td>${{ trade.fees|floatformat:2 }}</td>
+                        <td class="{% if trade.net_amount >= 0 %}positive{% else %}negative{% endif %}">
+                            ${{ trade.net_amount|floatformat:2 }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p style="color: #666; text-align: center; padding: 2rem;">No trades found</p>
+            {% endif %}
+        </div>
+    </details>
+</div>
+
+<style>
+details > summary {
+    list-style: none;
+}
+details > summary::-webkit-details-marker {
+    display: none;
+}
+details[open] > summary span {
+    transform: rotate(90deg);
+}
+</style>
+
+{% endblock %}

@@ -1,0 +1,171 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Schwab Sync Status - Charles Schwab Futures Dashboard{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Schwab Data Synchronization</h2>
+    <p style="color: #666; margin-top: 0.5rem;">Manage your Schwab API connection and sync your trading data.</p>
+</div>
+
+{% if has_credentials %}
+<div class="card">
+    <h3>Connection Status</h3>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-top: 1.5rem;">
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Account Number</div>
+            <div style="font-size: 1.25rem; font-weight: 600;">{{ credentials.account_number }}</div>
+        </div>
+
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Status</div>
+            <div style="font-size: 1.25rem; font-weight: 600; {% if credentials.is_active %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                {% if credentials.is_active %}Active{% else %}Inactive{% endif %}
+            </div>
+        </div>
+
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">OAuth Tokens</div>
+            <div style="font-size: 1.25rem; font-weight: 600; {% if token_valid %}color: #27ae60;{% elif has_tokens %}color: #f39c12;{% else %}color: #e74c3c;{% endif %}">
+                {% if token_valid %}
+                    Valid
+                {% elif has_tokens %}
+                    Expired
+                {% else %}
+                    Not Set
+                {% endif %}
+            </div>
+        </div>
+
+        <div style="padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+            <div style="color: #666; font-size: 0.875rem; margin-bottom: 0.25rem;">Last Sync</div>
+            <div style="font-size: 1rem; font-weight: 600;">
+                {% if last_sync %}
+                    {{ last_sync|date:"M d, Y g:i A" }}
+                {% else %}
+                    Never
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if not token_valid %}
+<div class="card" style="background: #fff3cd; border-left: 4px solid #ffc107;">
+    <h3 style="color: #856404;">OAuth Authentication Required</h3>
+    <p style="color: #856404; margin-bottom: 1rem;">
+        You need to complete the OAuth authentication process to sync data from Schwab.
+    </p>
+
+    <h4 style="color: #856404; margin-top: 1.5rem;">OAuth Setup Instructions:</h4>
+    <ol style="line-height: 1.8; color: #856404;">
+        <li>The <strong>schwab-py</strong> library requires manual OAuth authentication</li>
+        <li>You'll need to run the OAuth flow outside of this web interface</li>
+        <li>Follow the <a href="https://pypi.org/project/schwab-py/" target="_blank" style="color: #856404; text-decoration: underline;">schwab-py documentation</a> to complete authentication</li>
+        <li>Once you have valid tokens, you can manually add them to the database or use Django shell</li>
+    </ol>
+
+    <div style="margin-top: 1.5rem; padding: 1rem; background: #f8f9fa; border-radius: 6px;">
+        <strong>Alternative: Use Django Shell</strong>
+        <pre style="background: #1a1a1a; color: #27ae60; padding: 1rem; border-radius: 4px; overflow-x: auto; margin-top: 0.5rem;">python manage.py shell
+from trading.models import SchwabCredentials
+creds = SchwabCredentials.objects.first()
+
+# After completing OAuth manually, set tokens:
+creds.set_access_token('your_access_token')
+creds.set_refresh_token('your_refresh_token')
+from django.utils import timezone
+from datetime import timedelta
+creds.token_expires_at = timezone.now() + timedelta(seconds=1800)
+creds.save()</pre>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <h3>Sync Data from Schwab</h3>
+    <p style="color: #666; margin-bottom: 1.5rem;">
+        Your OAuth tokens are valid. You can now sync your account data, positions, and transaction history.
+    </p>
+
+    <form method="post" action="{% url 'trading:schwab_sync' %}">
+        {% csrf_token %}
+
+        <div style="margin-bottom: 1.5rem;">
+            <label for="days_back" style="display: block; margin-bottom: 0.5rem; font-weight: 600;">Transaction History (days back):</label>
+            <select id="days_back"
+                    name="days_back"
+                    style="padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+                <option value="7">Last 7 days</option>
+                <option value="14">Last 14 days</option>
+                <option value="30" selected>Last 30 days</option>
+                <option value="60">Last 60 days</option>
+                <option value="90">Last 90 days</option>
+            </select>
+        </div>
+
+        <button type="submit"
+                style="background: #27ae60; color: white; border: none; padding: 0.75rem 2rem; border-radius: 4px; font-size: 1rem; cursor: pointer; font-weight: 600;">
+            Sync Now
+        </button>
+    </form>
+
+    <div style="margin-top: 2rem; padding: 1rem; background: #e8f5e9; border-radius: 6px; border-left: 4px solid #27ae60;">
+        <strong style="color: #2e7d32;">What gets synced:</strong>
+        <ul style="margin-top: 0.5rem; color: #2e7d32; line-height: 1.8;">
+            <li>Account balance and statement for today</li>
+            <li>Current open positions with latest prices</li>
+            <li>Transaction history (trades) for the selected period</li>
+            <li>Performance metrics calculated from trade history</li>
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h3>Manage Credentials</h3>
+    <p style="color: #666; margin-bottom: 1rem;">Update or delete your Schwab API credentials.</p>
+
+    <div style="display: flex; gap: 1rem;">
+        <a href="{% url 'trading:schwab_setup' %}"
+           style="display: inline-block; background: #3498db; color: white; border: none; padding: 0.75rem 2rem; border-radius: 4px; font-size: 1rem; text-decoration: none; font-weight: 600;">
+            Edit Credentials
+        </a>
+    </div>
+</div>
+
+{% else %}
+<div class="card" style="background: #ffebee; border-left: 4px solid #e74c3c;">
+    <h3 style="color: #c62828;">No Credentials Found</h3>
+    <p style="color: #c62828; margin-bottom: 1.5rem;">
+        You need to set up your Schwab API credentials before you can sync data.
+    </p>
+
+    <a href="{% url 'trading:schwab_setup' %}"
+       style="display: inline-block; background: #3498db; color: white; border: none; padding: 0.75rem 2rem; border-radius: 4px; font-size: 1rem; text-decoration: none; font-weight: 600;">
+        Set Up Credentials
+    </a>
+</div>
+
+<div class="card">
+    <h3>Getting Started</h3>
+    <ol style="line-height: 1.8; color: #666;">
+        <li>Register for a Schwab Developer account at <a href="https://developer.schwab.com/" target="_blank" style="color: #3498db;">https://developer.schwab.com/</a></li>
+        <li>Create a new app and wait for approval (3-7 business days)</li>
+        <li>Get your App Key and App Secret from the developer portal</li>
+        <li>Click the button above to set up your credentials</li>
+        <li>Complete OAuth authentication</li>
+        <li>Start syncing your trading data!</li>
+    </ol>
+</div>
+{% endif %}
+
+<div class="card" style="background: #f8f9fa;">
+    <h3>About Schwab API Integration</h3>
+    <p style="color: #666; line-height: 1.8;">
+        This dashboard uses the Schwab API to automatically fetch your account data, positions, and transaction history.
+        All credentials are encrypted using AES-256 encryption before being stored in the database.
+        The integration uses OAuth 2.0 for secure authentication and supports automatic token refresh.
+    </p>
+</div>
+{% endblock %}

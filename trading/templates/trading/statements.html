@@ -1,0 +1,46 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Statements - Charles Schwab Futures{% endblock %}
+
+{% block content %}
+<h1 style="margin-bottom: 2rem; color: #2c3e50;">Account Statements</h1>
+
+<div class="card">
+    <h2>All Statements</h2>
+    {% if statements %}
+    <table>
+        <thead>
+            <tr>
+                <th>Statement Date</th>
+                <th>Account Number</th>
+                <th>Beginning Balance</th>
+                <th>Ending Balance</th>
+                <th>Net Liquidating Value</th>
+                <th>Cash Balance</th>
+                <th>Total P&L</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for statement in statements %}
+            <tr>
+                <td>{{ statement.statement_date }}</td>
+                <td>{{ statement.account_number }}</td>
+                <td>${{ statement.beginning_balance|floatformat:2 }}</td>
+                <td>${{ statement.ending_balance|floatformat:2 }}</td>
+                <td>${{ statement.net_liquidating_value|floatformat:2 }}</td>
+                <td>${{ statement.cash_balance|floatformat:2 }}</td>
+                <td class="{% if statement.total_profit_loss >= 0 %}positive{% else %}negative{% endif %}">
+                    ${{ statement.total_profit_loss|floatformat:2 }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <h3>No statements found</h3>
+        <p>Import your Charles Schwab statements to view historical data</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

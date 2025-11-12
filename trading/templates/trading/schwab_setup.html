@@ -1,0 +1,98 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Schwab API Setup - Charles Schwab Futures Dashboard{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Schwab API Credentials Setup</h2>
+    <p style="color: #666; margin-top: 0.5rem;">Enter your Schwab Developer API credentials to enable automatic data synchronization.</p>
+</div>
+
+<div class="card">
+    <h3>How to Get Your API Credentials</h3>
+    <ol style="line-height: 1.8; color: #666;">
+        <li><strong>Register</strong> at <a href="https://developer.schwab.com/" target="_blank" style="color: #3498db;">https://developer.schwab.com/</a></li>
+        <li><strong>Create a new app</strong> in the developer portal</li>
+        <li>Set the <strong>Callback URL</strong> to: <code style="background: #f5f5f5; padding: 0.2rem 0.5rem; border-radius: 4px;">https://127.0.0.1:8000/schwab/callback/</code></li>
+        <li>Wait for <strong>approval</strong> (typically 3-7 business days)</li>
+        <li>Copy your <strong>App Key</strong> and <strong>App Secret</strong> from the developer portal</li>
+        <li>Enter them in the form below</li>
+    </ol>
+</div>
+
+<div class="card">
+    <h3>{% if credentials %}Update{% else %}Enter{% endif %} Credentials</h3>
+
+    <form method="post" style="max-width: 600px;">
+        {% csrf_token %}
+
+        <div style="margin-bottom: 1.5rem;">
+            <label for="account_number" style="display: block; margin-bottom: 0.5rem; font-weight: 600;">Schwab Account Number:</label>
+            <input type="text"
+                   id="account_number"
+                   name="account_number"
+                   value="{% if credentials %}{{ credentials.account_number }}{% endif %}"
+                   required
+                   style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+            <small style="color: #666; display: block; margin-top: 0.25rem;">Your Schwab futures trading account number</small>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+            <label for="app_key" style="display: block; margin-bottom: 0.5rem; font-weight: 600;">App Key (Client ID):</label>
+            <input type="text"
+                   id="app_key"
+                   name="app_key"
+                   placeholder="Enter your App Key from Schwab Developer Portal"
+                   required
+                   style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+            <small style="color: #666; display: block; margin-top: 0.25rem;">Found in your app settings on developer.schwab.com</small>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+            <label for="app_secret" style="display: block; margin-bottom: 0.5rem; font-weight: 600;">App Secret:</label>
+            <input type="password"
+                   id="app_secret"
+                   name="app_secret"
+                   placeholder="Enter your App Secret"
+                   required
+                   style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem;">
+            <small style="color: #666; display: block; margin-top: 0.25rem;">Keep this secret! It will be encrypted before storage.</small>
+        </div>
+
+        <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+            <button type="submit"
+                    style="background: #3498db; color: white; border: none; padding: 0.75rem 2rem; border-radius: 4px; font-size: 1rem; cursor: pointer; font-weight: 600;">
+                Save Credentials
+            </button>
+
+            {% if credentials %}
+            <a href="{% url 'trading:schwab_status' %}"
+               style="display: inline-block; background: #95a5a6; color: white; border: none; padding: 0.75rem 2rem; border-radius: 4px; font-size: 1rem; text-decoration: none; font-weight: 600;">
+                Cancel
+            </a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if credentials %}
+    <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+    <form method="post" action="{% url 'trading:schwab_delete' %}" onsubmit="return confirm('Are you sure you want to delete your credentials? This cannot be undone.');">
+        {% csrf_token %}
+        <button type="submit"
+                style="background: #e74c3c; color: white; border: none; padding: 0.75rem 2rem; border-radius: 4px; font-size: 1rem; cursor: pointer; font-weight: 600;">
+            Delete Credentials
+        </button>
+        <small style="color: #666; display: block; margin-top: 0.5rem;">This will remove all stored credentials and OAuth tokens.</small>
+    </form>
+    {% endif %}
+</div>
+
+<div class="card" style="background: #fff3cd; border-left: 4px solid #ffc107;">
+    <h3 style="color: #856404;">Security Note</h3>
+    <p style="color: #856404; margin: 0;">
+        Your credentials are encrypted using AES-256 encryption with Django's SECRET_KEY before being stored in the database.
+        Never share your App Secret with anyone, and keep your Django SECRET_KEY secure.
+    </p>
+</div>
+{% endblock %}

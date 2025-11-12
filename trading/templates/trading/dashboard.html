@@ -1,0 +1,173 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Dashboard - Charles Schwab Futures{% endblock %}
+
+{% block content %}
+<h1 style="margin-bottom: 2rem; color: #2c3e50;">Account Overview</h1>
+
+{% if latest_statement %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">Account Balance</div>
+        <div class="stat-value">${{ latest_statement.ending_balance|floatformat:2 }}</div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-label">Net Liquidating Value</div>
+        <div class="stat-value">${{ latest_statement.net_liquidating_value|floatformat:2 }}</div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-label">Cash Balance</div>
+        <div class="stat-value">${{ latest_statement.cash_balance|floatformat:2 }}</div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-label">Open Trade Equity</div>
+        <div class="stat-value {% if latest_statement.open_trade_equity >= 0 %}positive{% else %}negative{% endif %}">
+            ${{ latest_statement.open_trade_equity|floatformat:2 }}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Latest Statement Details</h2>
+    <table>
+        <tr>
+            <td><strong>Statement Date:</strong></td>
+            <td>{{ latest_statement.statement_date }}</td>
+        </tr>
+        <tr>
+            <td><strong>Account Number:</strong></td>
+            <td>{{ latest_statement.account_number }}</td>
+        </tr>
+        <tr>
+            <td><strong>Beginning Balance:</strong></td>
+            <td>${{ latest_statement.beginning_balance|floatformat:2 }}</td>
+        </tr>
+        <tr>
+            <td><strong>Ending Balance:</strong></td>
+            <td>${{ latest_statement.ending_balance|floatformat:2 }}</td>
+        </tr>
+        <tr>
+            <td><strong>Total P&L:</strong></td>
+            <td class="{% if latest_statement.total_profit_loss >= 0 %}positive{% else %}negative{% endif %}">
+                ${{ latest_statement.total_profit_loss|floatformat:2 }}
+            </td>
+        </tr>
+    </table>
+</div>
+{% else %}
+<div class="empty-state">
+    <h3>No statement data available</h3>
+    <p>Import your Charles Schwab statements to see account information</p>
+</div>
+{% endif %}
+
+{% if latest_performance %}
+<div class="card">
+    <h2>Performance Summary</h2>
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Win Rate</div>
+            <div class="stat-value">{{ latest_performance.win_rate|floatformat:1 }}%</div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-label">Net P&L</div>
+            <div class="stat-value {% if latest_performance.net_profit_loss >= 0 %}positive{% else %}negative{% endif %}">
+                ${{ latest_performance.net_profit_loss|floatformat:2 }}
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-label">Total Trades</div>
+            <div class="stat-value">{{ latest_performance.total_trades }}</div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-label">Profit Factor</div>
+            <div class="stat-value">{{ latest_performance.profit_factor|floatformat:2 }}</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Current Positions ({{ total_positions }})</h2>
+    {% if positions %}
+    <table>
+        <thead>
+            <tr>
+                <th>Symbol</th>
+                <th>Quantity</th>
+                <th>Avg Price</th>
+                <th>Current Price</th>
+                <th>Market Value</th>
+                <th>Unrealized P&L</th>
+                <th>P&L %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for position in positions %}
+            <tr>
+                <td><strong>{{ position.symbol }}</strong></td>
+                <td>{{ position.quantity }}</td>
+                <td>${{ position.average_price|floatformat:2 }}</td>
+                <td>${{ position.current_price|floatformat:2 }}</td>
+                <td>${{ position.market_value|floatformat:2 }}</td>
+                <td class="{% if position.unrealized_pl >= 0 %}positive{% else %}negative{% endif %}">
+                    ${{ position.unrealized_pl|floatformat:2 }}
+                </td>
+                <td class="{% if position.unrealized_pl_percent >= 0 %}positive{% else %}negative{% endif %}">
+                    {{ position.unrealized_pl_percent|floatformat:2 }}%
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <p>No open positions</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Recent Trades (Last 10)</h2>
+    {% if recent_trades %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Symbol</th>
+                <th>Type</th>
+                <th>Position</th>
+                <th>Quantity</th>
+                <th>Price</th>
+                <th>Net Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for trade in recent_trades %}
+            <tr>
+                <td>{{ trade.trade_date|date:"Y-m-d H:i" }}</td>
+                <td><strong>{{ trade.symbol }}</strong></td>
+                <td><span class="badge badge-{{ trade.trade_type|lower }}">{{ trade.get_trade_type_display }}</span></td>
+                <td><span class="badge badge-{{ trade.position_type|lower }}">{{ trade.get_position_type_display }}</span></td>
+                <td>{{ trade.quantity }}</td>
+                <td>${{ trade.price|floatformat:2 }}</td>
+                <td class="{% if trade.net_amount >= 0 %}positive{% else %}negative{% endif %}">
+                    ${{ trade.net_amount|floatformat:2 }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <p>No recent trades</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

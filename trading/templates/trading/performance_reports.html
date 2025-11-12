@@ -1,0 +1,804 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Performance Reports - Charles Schwab Futures{% endblock %}
+
+{% block content %}
+<h1 style="margin-bottom: 2rem; color: #2c3e50;">Performance Reports</h1>
+
+{% if not has_data %}
+<div class="card">
+    <div class="empty-state">
+        <h3>No trading data available</h3>
+        <p>Import your trade data to view performance reports</p>
+    </div>
+</div>
+{% else %}
+
+<!-- Tab Navigation -->
+<div class="card" style="padding: 0;">
+    <div style="display: flex; border-bottom: 2px solid #e0e0e0; overflow-x: auto;">
+        <button class="report-tab active" onclick="showTab('daily')" id="tab-daily">
+            Daily
+        </button>
+        <button class="report-tab" onclick="showTab('weekly')" id="tab-weekly">
+            Weekly
+        </button>
+        <button class="report-tab" onclick="showTab('monthly')" id="tab-monthly">
+            Monthly
+        </button>
+        <button class="report-tab" onclick="showTab('quarterly')" id="tab-quarterly">
+            Quarterly
+        </button>
+        <button class="report-tab" onclick="showTab('yearly')" id="tab-yearly">
+            Yearly
+        </button>
+    </div>
+</div>
+
+<!-- Daily Reports -->
+<div id="content-daily" class="tab-content active">
+    <div class="card">
+        <h2>Daily Performance</h2>
+        <p style="color: #666; margin-bottom: 1.5rem;">Last 90 days of trading performance</p>
+
+        {% if daily_stats %}
+        <div style="display: grid; gap: 1.5rem;">
+            {% for stat in daily_stats %}
+            <div style="border: 2px solid {% if stat.total_pl > 0 %}#27ae60{% elif stat.total_pl < 0 %}#e74c3c{% else %}#95a5a6{% endif %}; border-radius: 8px; padding: 1.5rem; background: #fff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h3 style="margin: 0; color: #2c3e50; font-size: 1.5rem;">{{ stat.period_label }}</h3>
+                        <div style="color: #666; font-size: 0.875rem; margin-top: 0.25rem;">{{ stat.total_trades }} completed trade{{ stat.total_trades|pluralize }}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 2rem; font-weight: 700; {% if stat.total_pl > 0 %}color: #27ae60;{% elif stat.total_pl < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                            {% if stat.total_pl > 0 %}+{% endif %}${{ stat.total_pl|floatformat:2 }}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem;">
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Win Rate</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.win_rate >= 50 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.win_rate|floatformat:1 }}%
+                        </div>
+                        <div style="color: #999; font-size: 0.75rem;">{{ stat.winning_trades }}W / {{ stat.losing_trades }}L</div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Profit Factor</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.profit_factor >= 1 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.profit_factor|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Win</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.avg_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Loss</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.avg_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Win</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.largest_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Loss</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.largest_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Duration</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #3498db;">
+                            {{ stat.avg_duration_hours|floatformat:1 }}h
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Winners and Losers -->
+                {% if stat.top_winners or stat.top_losers %}
+                <div style="margin-top: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                    <!-- Top Winners -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #27ae60; font-size: 1rem;">Top {{ stat.top_winners|length }} Winner{{ stat.top_winners|length|pluralize }}</h4>
+                        {% if stat.top_winners %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_winners %}
+                            <div style="background: #e8f5e9; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #27ae60;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #27ae60; font-size: 1.1rem;">+${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No winning trades</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Top Losers -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #e74c3c; font-size: 1rem;">Top {{ stat.top_losers|length }} Loser{{ stat.top_losers|length|pluralize }}</h4>
+                        {% if stat.top_losers %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_losers %}
+                            <div style="background: #ffebee; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #e74c3c;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #e74c3c; font-size: 1.1rem;">${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No losing trades</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color: #999; text-align: center; padding: 2rem;">No daily data available</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Weekly Reports -->
+<div id="content-weekly" class="tab-content">
+    <div class="card">
+        <h2>Weekly Performance</h2>
+        <p style="color: #666; margin-bottom: 1.5rem;">Last 52 weeks of trading performance</p>
+
+        {% if weekly_stats %}
+        <div style="display: grid; gap: 1.5rem;">
+            {% for stat in weekly_stats %}
+            <div style="border: 2px solid {% if stat.total_pl > 0 %}#27ae60{% elif stat.total_pl < 0 %}#e74c3c{% else %}#95a5a6{% endif %}; border-radius: 8px; padding: 1.5rem; background: #fff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h3 style="margin: 0; color: #2c3e50; font-size: 1.5rem;">{{ stat.period_label }}</h3>
+                        <div style="color: #666; font-size: 0.875rem; margin-top: 0.25rem;">{{ stat.total_trades }} completed trade{{ stat.total_trades|pluralize }}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 2rem; font-weight: 700; {% if stat.total_pl > 0 %}color: #27ae60;{% elif stat.total_pl < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                            {% if stat.total_pl > 0 %}+{% endif %}${{ stat.total_pl|floatformat:2 }}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem;">
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Win Rate</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.win_rate >= 50 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.win_rate|floatformat:1 }}%
+                        </div>
+                        <div style="color: #999; font-size: 0.75rem;">{{ stat.winning_trades }}W / {{ stat.losing_trades }}L</div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Profit Factor</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.profit_factor >= 1 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.profit_factor|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Win</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.avg_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Loss</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.avg_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Win</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.largest_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Loss</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.largest_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Duration</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #3498db;">
+                            {{ stat.avg_duration_hours|floatformat:1 }}h
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Winners and Losers -->
+                {% if stat.top_winners or stat.top_losers %}
+                <div style="margin-top: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                    <!-- Top Winners -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #27ae60; font-size: 1rem;">Top {{ stat.top_winners|length }} Winner{{ stat.top_winners|length|pluralize }}</h4>
+                        {% if stat.top_winners %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_winners %}
+                            <div style="background: #e8f5e9; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #27ae60;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #27ae60; font-size: 1.1rem;">+${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No winning trades</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Top Losers -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #e74c3c; font-size: 1rem;">Top {{ stat.top_losers|length }} Loser{{ stat.top_losers|length|pluralize }}</h4>
+                        {% if stat.top_losers %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_losers %}
+                            <div style="background: #ffebee; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #e74c3c;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #e74c3c; font-size: 1.1rem;">${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No losing trades</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color: #999; text-align: center; padding: 2rem;">No weekly data available</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Monthly Reports -->
+<div id="content-monthly" class="tab-content">
+    <div class="card">
+        <h2>Monthly Performance</h2>
+        <p style="color: #666; margin-bottom: 1.5rem;">Last 24 months of trading performance</p>
+
+        {% if monthly_stats %}
+        <div style="display: grid; gap: 1.5rem;">
+            {% for stat in monthly_stats %}
+            <div style="border: 2px solid {% if stat.total_pl > 0 %}#27ae60{% elif stat.total_pl < 0 %}#e74c3c{% else %}#95a5a6{% endif %}; border-radius: 8px; padding: 1.5rem; background: #fff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h3 style="margin: 0; color: #2c3e50; font-size: 1.5rem;">{{ stat.period_label }}</h3>
+                        <div style="color: #666; font-size: 0.875rem; margin-top: 0.25rem;">{{ stat.total_trades }} completed trade{{ stat.total_trades|pluralize }}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 2rem; font-weight: 700; {% if stat.total_pl > 0 %}color: #27ae60;{% elif stat.total_pl < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                            {% if stat.total_pl > 0 %}+{% endif %}${{ stat.total_pl|floatformat:2 }}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem;">
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Win Rate</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.win_rate >= 50 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.win_rate|floatformat:1 }}%
+                        </div>
+                        <div style="color: #999; font-size: 0.75rem;">{{ stat.winning_trades }}W / {{ stat.losing_trades }}L</div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Profit Factor</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.profit_factor >= 1 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.profit_factor|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Win</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.avg_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Loss</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.avg_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Win</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.largest_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Loss</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.largest_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Duration</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #3498db;">
+                            {{ stat.avg_duration_hours|floatformat:1 }}h
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Winners and Losers -->
+                {% if stat.top_winners or stat.top_losers %}
+                <div style="margin-top: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                    <!-- Top Winners -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #27ae60; font-size: 1rem;">Top {{ stat.top_winners|length }} Winner{{ stat.top_winners|length|pluralize }}</h4>
+                        {% if stat.top_winners %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_winners %}
+                            <div style="background: #e8f5e9; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #27ae60;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #27ae60; font-size: 1.1rem;">+${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No winning trades</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Top Losers -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #e74c3c; font-size: 1rem;">Top {{ stat.top_losers|length }} Loser{{ stat.top_losers|length|pluralize }}</h4>
+                        {% if stat.top_losers %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_losers %}
+                            <div style="background: #ffebee; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #e74c3c;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #e74c3c; font-size: 1.1rem;">${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No losing trades</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color: #999; text-align: center; padding: 2rem;">No monthly data available</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Quarterly Reports -->
+<div id="content-quarterly" class="tab-content">
+    <div class="card">
+        <h2>Quarterly Performance</h2>
+        <p style="color: #666; margin-bottom: 1.5rem;">Last 12 quarters of trading performance</p>
+
+        {% if quarterly_stats %}
+        <div style="display: grid; gap: 1.5rem;">
+            {% for stat in quarterly_stats %}
+            <div style="border: 2px solid {% if stat.total_pl > 0 %}#27ae60{% elif stat.total_pl < 0 %}#e74c3c{% else %}#95a5a6{% endif %}; border-radius: 8px; padding: 1.5rem; background: #fff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h3 style="margin: 0; color: #2c3e50; font-size: 1.5rem;">{{ stat.period_label }}</h3>
+                        <div style="color: #666; font-size: 0.875rem; margin-top: 0.25rem;">{{ stat.total_trades }} completed trade{{ stat.total_trades|pluralize }}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 2rem; font-weight: 700; {% if stat.total_pl > 0 %}color: #27ae60;{% elif stat.total_pl < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                            {% if stat.total_pl > 0 %}+{% endif %}${{ stat.total_pl|floatformat:2 }}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem;">
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Win Rate</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.win_rate >= 50 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.win_rate|floatformat:1 }}%
+                        </div>
+                        <div style="color: #999; font-size: 0.75rem;">{{ stat.winning_trades }}W / {{ stat.losing_trades }}L</div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Profit Factor</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; {% if stat.profit_factor >= 1 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.profit_factor|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Win</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.avg_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Loss</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.avg_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Win</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.largest_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Loss</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.largest_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Duration</div>
+                        <div style="font-size: 1rem; font-weight: 700; color: #3498db;">
+                            {{ stat.avg_duration_hours|floatformat:1 }}h
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Winners and Losers -->
+                {% if stat.top_winners or stat.top_losers %}
+                <div style="margin-top: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                    <!-- Top Winners -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #27ae60; font-size: 1rem;">Top {{ stat.top_winners|length }} Winner{{ stat.top_winners|length|pluralize }}</h4>
+                        {% if stat.top_winners %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_winners %}
+                            <div style="background: #e8f5e9; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #27ae60;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #27ae60; font-size: 1.1rem;">+${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No winning trades</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Top Losers -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #e74c3c; font-size: 1rem;">Top {{ stat.top_losers|length }} Loser{{ stat.top_losers|length|pluralize }}</h4>
+                        {% if stat.top_losers %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_losers %}
+                            <div style="background: #ffebee; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #e74c3c;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #e74c3c; font-size: 1.1rem;">${{ trade.pl|floatformat:2 }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem;">No losing trades</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color: #999; text-align: center; padding: 2rem;">No quarterly data available</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Yearly Reports -->
+<div id="content-yearly" class="tab-content">
+    <div class="card">
+        <h2>Yearly Performance</h2>
+        <p style="color: #666; margin-bottom: 1.5rem;">Annual trading performance summary</p>
+
+        {% if yearly_stats %}
+        <div style="display: grid; gap: 1.5rem;">
+            {% for stat in yearly_stats %}
+            <div style="border: 2px solid {% if stat.total_pl > 0 %}#27ae60{% elif stat.total_pl < 0 %}#e74c3c{% else %}#95a5a6{% endif %}; border-radius: 8px; padding: 1.5rem; background: #fff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h3 style="margin: 0; color: #2c3e50; font-size: 2rem;">{{ stat.period_label }}</h3>
+                        <div style="color: #666; font-size: 0.875rem; margin-top: 0.25rem;">{{ stat.total_trades }} completed trades</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 2.5rem; font-weight: 700; {% if stat.total_pl > 0 %}color: #27ae60;{% elif stat.total_pl < 0 %}color: #e74c3c;{% else %}color: #95a5a6;{% endif %}">
+                            {% if stat.total_pl > 0 %}+{% endif %}${{ stat.total_pl|floatformat:2 }}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Win Rate</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; {% if stat.win_rate >= 50 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.win_rate|floatformat:1 }}%
+                        </div>
+                        <div style="color: #999; font-size: 0.875rem;">{{ stat.winning_trades }}W / {{ stat.losing_trades }}L</div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Profit Factor</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; {% if stat.profit_factor >= 1 %}color: #27ae60;{% else %}color: #e74c3c;{% endif %}">
+                            {{ stat.profit_factor|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Win</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.avg_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Loss</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.avg_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Win</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #27ae60;">
+                            ${{ stat.largest_win|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Largest Loss</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #e74c3c;">
+                            ${{ stat.largest_loss|floatformat:2 }}
+                        </div>
+                    </div>
+
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 6px;">
+                        <div style="color: #666; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem;">Avg Duration</div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #3498db;">
+                            {{ stat.avg_duration_hours|floatformat:1 }}h
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Winners and Losers -->
+                {% if stat.top_winners or stat.top_losers %}
+                <div style="margin-top: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                    <!-- Top Winners -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #27ae60; font-size: 1rem;">
+                            Top {{ stat.top_winners|length }} Winner{{ stat.top_winners|length|pluralize }}
+                        </h4>
+                        {% if stat.top_winners %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_winners %}
+                            <div style="background: #e8f5e9; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #27ae60;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #27ae60; font-size: 1.1rem;">
+                                            +${{ trade.pl|floatformat:2 }}
+                                        </div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem; font-style: italic;">No winning trades</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Top Losers -->
+                    <div>
+                        <h4 style="margin: 0 0 1rem 0; color: #e74c3c; font-size: 1rem;">
+                            Top {{ stat.top_losers|length }} Loser{{ stat.top_losers|length|pluralize }}
+                        </h4>
+                        {% if stat.top_losers %}
+                        <div style="display: grid; gap: 0.5rem;">
+                            {% for trade in stat.top_losers %}
+                            <div style="background: #ffebee; padding: 0.75rem; border-radius: 4px; border-left: 3px solid #e74c3c;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        <div style="font-weight: 600; color: #2c3e50;">{{ trade.symbol }}</div>
+                                        <div style="font-size: 0.75rem; color: #666;">
+                                            {{ trade.entry_date|date:"M d, g:i A" }} → {{ trade.exit_date|date:"M d, g:i A" }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="font-weight: 700; color: #e74c3c; font-size: 1.1rem;">
+                                            ${{ trade.pl|floatformat:2 }}
+                                        </div>
+                                        <div style="font-size: 0.75rem; color: #666;">{{ trade.type }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p style="color: #999; font-size: 0.875rem; font-style: italic;">No losing trades</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color: #999; text-align: center; padding: 2rem;">No yearly data available</p>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.report-tab {
+    background: none;
+    border: none;
+    padding: 1rem 2rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #666;
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    transition: all 0.2s;
+}
+
+.report-tab:hover {
+    color: #3498db;
+    background: #f8f9fa;
+}
+
+.report-tab.active {
+    color: #3498db;
+    border-bottom-color: #3498db;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+</style>
+
+<script>
+function showTab(tabName) {
+    // Hide all tab contents
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+
+    // Remove active class from all tabs
+    document.querySelectorAll('.report-tab').forEach(tab => {
+        tab.classList.remove('active');
+    });
+
+    // Show selected tab content
+    document.getElementById('content-' + tabName).classList.add('active');
+
+    // Add active class to selected tab
+    document.getElementById('tab-' + tabName).classList.add('active');
+}
+</script>
+
+{% endif %}
+{% endblock %}

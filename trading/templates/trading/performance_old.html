@@ -1,0 +1,772 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Performance Analytics - Charles Schwab Futures Dashboard{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Performance Analytics</h2>
+    <p style="color: #666; margin-top: 0.5rem;">Comprehensive trading performance analysis with interactive charts and key metrics.</p>
+</div>
+
+<!-- Key Performance Metrics -->
+<div class="card">
+    <h3>Key Performance Indicators</h3>
+    <div class="stats-grid" style="margin-top: 1.5rem;">
+        <div class="stat-card">
+            <div class="stat-label">Total Trades</div>
+            <div class="stat-value">{{ total_trades }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Win Rate</div>
+            <div class="stat-value {% if overall_win_rate >= 50 %}positive{% else %}negative{% endif %}">
+                {{ overall_win_rate }}%
+            </div>
+            <div class="stat-detail">{{ winning_trades }}W / {{ losing_trades }}L</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Profit Factor</div>
+            <div class="stat-value {% if profit_factor >= 1 %}positive{% else %}negative{% endif %}">
+                {{ profit_factor|floatformat:2 }}
+            </div>
+            <div class="stat-detail">{{ total_wins|floatformat:2 }} / {{ total_losses|floatformat:2 }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Average Win</div>
+            <div class="stat-value positive">${{ avg_win|floatformat:2 }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Average Loss</div>
+            <div class="stat-value negative">${{ avg_loss|floatformat:2 }}</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Expectancy</div>
+            <div class="stat-value {% if expectancy > 0 %}positive{% else %}negative{% endif %}">
+                ${{ expectancy|floatformat:2 }}
+            </div>
+            <div class="stat-detail">Per trade</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Max Drawdown</div>
+            <div class="stat-value negative">{{ max_drawdown|floatformat:2 }}%</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Net P&L</div>
+            <div class="stat-value {% if cumulative_pl|last > 0 %}positive{% elif cumulative_pl|last < 0 %}negative{% endif %}">
+                ${{ cumulative_pl|last|floatformat:2 }}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Balance History with Time Selectors -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h3 style="margin: 0;">Balance History</h3>
+            <p style="color: #666; margin: 0.25rem 0 0 0;">Interactive account balance tracking</p>
+        </div>
+        <div class="time-selector-buttons">
+            <button class="time-btn" data-range="1" onclick="updateBalanceChart('1D')">1D</button>
+            <button class="time-btn" data-range="7" onclick="updateBalanceChart('1W')">1W</button>
+            <button class="time-btn" data-range="30" onclick="updateBalanceChart('1M')">1M</button>
+            <button class="time-btn" data-range="365" onclick="updateBalanceChart('1Y')">1Y</button>
+            <button class="time-btn active" data-range="all" onclick="updateBalanceChart('ALL')">ALL</button>
+        </div>
+    </div>
+    <canvas id="balanceHistoryChart" style="max-height: 450px;"></canvas>
+</div>
+
+<!-- Equity Curve -->
+<div class="card">
+    <h3>Account Equity Curve</h3>
+    <p style="color: #666; margin-bottom: 1rem;">Track your account balance over time</p>
+    <canvas id="equityChart" style="max-height: 400px;"></canvas>
+</div>
+
+<!-- Cumulative P&L -->
+<div class="card">
+    <h3>Cumulative Profit & Loss</h3>
+    <p style="color: #666; margin-bottom: 1rem;">Running total of realized profits and losses</p>
+    <canvas id="cumulativePlChart" style="max-height: 400px;"></canvas>
+</div>
+
+<!-- P&L by Symbol -->
+<div class="card">
+    <h3>Performance by Symbol</h3>
+    <p style="color: #666; margin-bottom: 1rem;">Which instruments are driving your returns</p>
+    <canvas id="symbolPlChart" style="max-height: 400px;"></canvas>
+</div>
+
+<!-- Two column layout for smaller charts -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 2rem;">
+    <!-- Win Rate Trend -->
+    <div class="card">
+        <h3>Win Rate Trend</h3>
+        <p style="color: #666; margin-bottom: 1rem;">How your win rate evolves over time</p>
+        <canvas id="winRateChart" style="max-height: 300px;"></canvas>
+    </div>
+
+    <!-- Drawdown Chart -->
+    <div class="card">
+        <h3>Drawdown Analysis</h3>
+        <p style="color: #666; margin-bottom: 1rem;">Peak-to-trough decline percentage</p>
+        <canvas id="drawdownChart" style="max-height: 300px;"></canvas>
+    </div>
+</div>
+
+<!-- Monthly Returns -->
+<div class="card">
+    <h3>Monthly Returns</h3>
+    <p style="color: #666; margin-bottom: 1rem;">Profitability by month</p>
+    <canvas id="monthlyReturnsChart" style="max-height: 400px;"></canvas>
+</div>
+
+<!-- Best and Worst Days -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 2rem;">
+    <!-- Best Trading Days -->
+    <div class="card">
+        <h3>Best Trading Days</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+            <thead>
+                <tr style="border-bottom: 2px solid #ddd;">
+                    <th style="text-align: left; padding: 0.75rem; color: #666;">Date</th>
+                    <th style="text-align: right; padding: 0.75rem; color: #666;">P&L</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for date, pl in best_days %}
+                <tr style="border-bottom: 1px solid #f0f0f0;">
+                    <td style="padding: 0.75rem;">{{ date }}</td>
+                    <td style="text-align: right; padding: 0.75rem; color: #27ae60; font-weight: 600;">${{ pl|floatformat:2 }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="2" style="padding: 1rem; text-align: center; color: #999;">No data available</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Worst Trading Days -->
+    <div class="card">
+        <h3>Worst Trading Days</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+            <thead>
+                <tr style="border-bottom: 2px solid #ddd;">
+                    <th style="text-align: left; padding: 0.75rem; color: #666;">Date</th>
+                    <th style="text-align: right; padding: 0.75rem; color: #666;">P&L</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for date, pl in worst_days %}
+                <tr style="border-bottom: 1px solid #f0f0f0;">
+                    <td style="padding: 0.75rem;">{{ date }}</td>
+                    <td style="text-align: right; padding: 0.75rem; color: #e74c3c; font-weight: 600;">${{ pl|floatformat:2 }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="2" style="padding: 1rem; text-align: center; color: #999;">No data available</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Current Positions -->
+{% if positions %}
+<div class="card">
+    <h3>Current Open Positions</h3>
+    <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+        <thead>
+            <tr style="border-bottom: 2px solid #ddd;">
+                <th style="text-align: left; padding: 0.75rem; color: #666;">Symbol</th>
+                <th style="text-align: center; padding: 0.75rem; color: #666;">Quantity</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">Avg Price</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">Current Price</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">Unrealized P&L</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">P&L %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for position in positions %}
+            <tr style="border-bottom: 1px solid #f0f0f0;">
+                <td style="padding: 0.75rem; font-weight: 600;">{{ position.symbol }}</td>
+                <td style="text-align: center; padding: 0.75rem;">{{ position.quantity }}</td>
+                <td style="text-align: right; padding: 0.75rem;">${{ position.average_price }}</td>
+                <td style="text-align: right; padding: 0.75rem;">${{ position.current_price }}</td>
+                <td style="text-align: right; padding: 0.75rem; font-weight: 600; {% if position.unrealized_pl > 0 %}color: #27ae60;{% elif position.unrealized_pl < 0 %}color: #e74c3c;{% endif %}">
+                    ${{ position.unrealized_pl|floatformat:2 }}
+                </td>
+                <td style="text-align: right; padding: 0.75rem; font-weight: 600; {% if position.unrealized_pl_percent > 0 %}color: #27ae60;{% elif position.unrealized_pl_percent < 0 %}color: #e74c3c;{% endif %}">
+                    {{ position.unrealized_pl_percent|floatformat:2 }}%
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- Chart.js Library -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<script>
+// Chart.js configuration
+Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif';
+Chart.defaults.color = '#666';
+
+// Store all data globally for filtering
+const allEquityDates = {{ equity_dates|safe }};
+const allEquityValues = {{ equity_values|safe }};
+
+// Balance History Chart with Time Range Selector
+let balanceHistoryChart;
+const balanceHistoryCtx = document.getElementById('balanceHistoryChart').getContext('2d');
+
+function createBalanceChart(labels, data) {
+    if (balanceHistoryChart) {
+        balanceHistoryChart.destroy();
+    }
+
+    // Calculate performance stats for the period
+    const startValue = data[0];
+    const endValue = data[data.length - 1];
+    const change = endValue - startValue;
+    const changePercent = ((change / startValue) * 100).toFixed(2);
+
+    balanceHistoryChart = new Chart(balanceHistoryCtx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Account Balance',
+                data: data,
+                borderColor: change >= 0 ? '#27ae60' : '#e74c3c',
+                backgroundColor: change >= 0 ? 'rgba(39, 174, 96, 0.1)' : 'rgba(231, 76, 60, 0.1)',
+                borderWidth: 3,
+                fill: true,
+                tension: 0.1,
+                pointRadius: 0,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: change >= 0 ? '#27ae60' : '#e74c3c',
+                pointHoverBorderColor: '#fff',
+                pointHoverBorderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            interaction: {
+                intersect: false,
+                mode: 'index'
+            },
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    mode: 'index',
+                    intersect: false,
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    padding: 12,
+                    titleColor: '#fff',
+                    bodyColor: '#fff',
+                    borderColor: change >= 0 ? '#27ae60' : '#e74c3c',
+                    borderWidth: 2,
+                    callbacks: {
+                        title: function(context) {
+                            return context[0].label;
+                        },
+                        label: function(context) {
+                            return 'Balance: $' + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                        },
+                        afterLabel: function(context) {
+                            const currentValue = context.parsed.y;
+                            const diff = currentValue - startValue;
+                            const diffPercent = ((diff / startValue) * 100).toFixed(2);
+                            return 'Change: $' + diff.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + (diff >= 0 ? '+' : '') + diffPercent + '%)';
+                        }
+                    }
+                },
+                subtitle: {
+                    display: true,
+                    text: 'Period: $' + change.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + (change >= 0 ? '+' : '') + changePercent + '%)',
+                    color: change >= 0 ? '#27ae60' : '#e74c3c',
+                    font: {
+                        size: 14,
+                        weight: 'bold'
+                    },
+                    padding: {
+                        bottom: 10
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: false,
+                    ticks: {
+                        callback: function(value) {
+                            return '$' + value.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+                        }
+                    },
+                    grid: {
+                        color: '#f0f0f0'
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        maxTicksLimit: 12,
+                        maxRotation: 0
+                    }
+                }
+            }
+        }
+    });
+}
+
+function updateBalanceChart(range) {
+    // Update button states
+    document.querySelectorAll('.time-btn').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+
+    let filteredDates, filteredValues;
+
+    if (range === 'ALL') {
+        filteredDates = allEquityDates;
+        filteredValues = allEquityValues;
+    } else {
+        // Calculate days to filter
+        let days;
+        switch(range) {
+            case '1D': days = 1; break;
+            case '1W': days = 7; break;
+            case '1M': days = 30; break;
+            case '1Y': days = 365; break;
+            default: days = allEquityDates.length;
+        }
+
+        // Get the last N days of data
+        const startIndex = Math.max(0, allEquityDates.length - days);
+        filteredDates = allEquityDates.slice(startIndex);
+        filteredValues = allEquityValues.slice(startIndex);
+    }
+
+    createBalanceChart(filteredDates, filteredValues);
+}
+
+// Initialize with all data
+createBalanceChart(allEquityDates, allEquityValues);
+
+// Equity Curve Chart
+const equityCtx = document.getElementById('equityChart').getContext('2d');
+new Chart(equityCtx, {
+    type: 'line',
+    data: {
+        labels: {{ equity_dates|safe }},
+        datasets: [{
+            label: 'Account Balance',
+            data: {{ equity_values|safe }},
+            borderColor: '#3498db',
+            backgroundColor: 'rgba(52, 152, 219, 0.1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            tooltip: {
+                mode: 'index',
+                intersect: false,
+                callbacks: {
+                    label: function(context) {
+                        return 'Balance: $' + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: false,
+                ticks: {
+                    callback: function(value) {
+                        return '$' + value.toLocaleString('en-US');
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Cumulative P&L Chart
+const cumulativePlCtx = document.getElementById('cumulativePlChart').getContext('2d');
+const cumulativePlData = {{ cumulative_pl|safe }};
+
+// Determine overall trend color
+const finalValue = cumulativePlData[cumulativePlData.length - 1];
+const isProfit = finalValue >= 0;
+const trendColor = isProfit ? '#27ae60' : '#e74c3c';
+const trendColorRgba = isProfit ? 'rgba(39, 174, 96, 0.1)' : 'rgba(231, 76, 60, 0.1)';
+
+new Chart(cumulativePlCtx, {
+    type: 'line',
+    data: {
+        labels: {{ equity_dates|safe }},
+        datasets: [{
+            label: 'Cumulative P&L',
+            data: cumulativePlData,
+            borderColor: trendColor,
+            backgroundColor: trendColorRgba,
+            borderWidth: 3,
+            fill: true,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: trendColor,
+            pointHoverBorderColor: '#fff',
+            pointHoverBorderWidth: 2
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            tooltip: {
+                mode: 'index',
+                intersect: false,
+                callbacks: {
+                    label: function(context) {
+                        const value = context.parsed.y;
+                        return 'Cumulative P&L: $' + value.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                ticks: {
+                    callback: function(value) {
+                        return '$' + value.toLocaleString('en-US');
+                    }
+                },
+                grid: {
+                    color: function(context) {
+                        if (context.tick.value === 0) {
+                            return '#999';
+                        }
+                        return '#f0f0f0';
+                    },
+                    lineWidth: function(context) {
+                        if (context.tick.value === 0) {
+                            return 2;
+                        }
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+});
+
+// P&L by Symbol Chart
+const symbolPlCtx = document.getElementById('symbolPlChart').getContext('2d');
+const symbolPlValues = {{ symbol_pl_values|safe }};
+new Chart(symbolPlCtx, {
+    type: 'bar',
+    data: {
+        labels: {{ symbol_pl_labels|safe }},
+        datasets: [{
+            label: 'Realized P&L',
+            data: symbolPlValues,
+            backgroundColor: symbolPlValues.map(value => value >= 0 ? 'rgba(39, 174, 96, 0.7)' : 'rgba(231, 76, 60, 0.7)'),
+            borderColor: symbolPlValues.map(value => value >= 0 ? '#27ae60' : '#e74c3c'),
+            borderWidth: 2
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        return 'P&L: $' + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                ticks: {
+                    callback: function(value) {
+                        return '$' + value.toLocaleString('en-US');
+                    }
+                },
+                grid: {
+                    color: function(context) {
+                        if (context.tick.value === 0) {
+                            return '#999';
+                        }
+                        return '#f0f0f0';
+                    },
+                    lineWidth: function(context) {
+                        if (context.tick.value === 0) {
+                            return 2;
+                        }
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Win Rate Trend Chart
+const winRateCtx = document.getElementById('winRateChart').getContext('2d');
+new Chart(winRateCtx, {
+    type: 'line',
+    data: {
+        labels: {{ win_rate_dates|safe }},
+        datasets: [{
+            label: 'Win Rate %',
+            data: {{ win_rate_values|safe }},
+            borderColor: '#9b59b6',
+            backgroundColor: 'rgba(155, 89, 182, 0.1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        return 'Win Rate: ' + context.parsed.y.toFixed(2) + '%';
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                min: 0,
+                max: 100,
+                ticks: {
+                    callback: function(value) {
+                        return value + '%';
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Drawdown Chart
+const drawdownCtx = document.getElementById('drawdownChart').getContext('2d');
+new Chart(drawdownCtx, {
+    type: 'line',
+    data: {
+        labels: {{ drawdown_dates|safe }},
+        datasets: [{
+            label: 'Drawdown %',
+            data: {{ drawdown_values|safe }},
+            borderColor: '#e74c3c',
+            backgroundColor: 'rgba(231, 76, 60, 0.1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        return 'Drawdown: ' + context.parsed.y.toFixed(2) + '%';
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                reverse: true,
+                min: 0,
+                ticks: {
+                    callback: function(value) {
+                        return value + '%';
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Monthly Returns Chart
+const monthlyReturnsCtx = document.getElementById('monthlyReturnsChart').getContext('2d');
+const monthlyReturnsData = {{ monthly_return_values|safe }};
+new Chart(monthlyReturnsCtx, {
+    type: 'bar',
+    data: {
+        labels: {{ monthly_return_labels|safe }},
+        datasets: [{
+            label: 'Monthly Return',
+            data: monthlyReturnsData,
+            backgroundColor: monthlyReturnsData.map(value => value >= 0 ? 'rgba(39, 174, 96, 0.7)' : 'rgba(231, 76, 60, 0.7)'),
+            borderColor: monthlyReturnsData.map(value => value >= 0 ? '#27ae60' : '#e74c3c'),
+            borderWidth: 2
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+            legend: {
+                display: false
+            },
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        return 'Return: $' + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                ticks: {
+                    callback: function(value) {
+                        return '$' + value.toLocaleString('en-US');
+                    }
+                },
+                grid: {
+                    color: function(context) {
+                        if (context.tick.value === 0) {
+                            return '#999';
+                        }
+                        return '#f0f0f0';
+                    },
+                    lineWidth: function(context) {
+                        if (context.tick.value === 0) {
+                            return 2;
+                        }
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+});
+</script>
+
+<style>
+/* Additional styles for performance page */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.stat-card {
+    background: #f8f9fa;
+    padding: 1.5rem;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.stat-label {
+    color: #666;
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+}
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.stat-detail {
+    color: #999;
+    font-size: 0.875rem;
+}
+
+.positive {
+    color: #27ae60;
+}
+
+.negative {
+    color: #e74c3c;
+}
+
+/* Time selector buttons */
+.time-selector-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.time-btn {
+    padding: 0.5rem 1rem;
+    background: #f8f9fa;
+    border: 2px solid #ddd;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #666;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 50px;
+}
+
+.time-btn:hover {
+    background: #e9ecef;
+    border-color: #3498db;
+    color: #3498db;
+}
+
+.time-btn.active {
+    background: #3498db;
+    border-color: #3498db;
+    color: white;
+}
+
+.time-btn:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+}
+</style>
+{% endblock %}

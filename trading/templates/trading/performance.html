@@ -1,0 +1,1051 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Performance Analytics - Charles Schwab Futures Dashboard{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Performance Analytics</h2>
+    <p style="color: #666; margin-top: 0.5rem;">Comprehensive trading performance analysis with interactive charts and key metrics.</p>
+</div>
+
+<!-- Global Date Range Filter -->
+<div class="card" style="background: #f8f9fa;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h3 style="margin: 0; font-size: 1.1rem;">Global Time Range</h3>
+            <p style="color: #666; margin: 0.25rem 0 0 0; font-size: 0.875rem;">Apply to all charts</p>
+        </div>
+        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+            <div class="time-selector-buttons" id="globalTimeSelector">
+                <button class="time-btn" onclick="applyGlobalTimeRange('1D')">1D</button>
+                <button class="time-btn" onclick="applyGlobalTimeRange('1W')">1W</button>
+                <button class="time-btn" onclick="applyGlobalTimeRange('1M')">1M</button>
+                <button class="time-btn" onclick="applyGlobalTimeRange('1Y')">1Y</button>
+                <button class="time-btn active" onclick="applyGlobalTimeRange('ALL')">ALL</button>
+            </div>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <input type="date" id="startDate" class="date-input" placeholder="Start Date">
+                <span style="color: #666;">to</span>
+                <input type="date" id="endDate" class="date-input" placeholder="End Date">
+                <button onclick="applyCustomDateRange()" class="apply-btn">Apply</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Key Performance Metrics -->
+<div class="card">
+    <h3>Key Performance Indicators <span id="kpi-date-range" style="font-size: 0.875rem; color: #999; font-weight: normal;"></span></h3>
+    <div class="stats-grid" style="margin-top: 1.5rem;">
+        <div class="stat-card">
+            <div class="stat-label">Total Trades</div>
+            <div class="stat-value" id="kpi-total-trades">{{ total_trades }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Win Rate</div>
+            <div class="stat-value" id="kpi-win-rate">
+                {{ overall_win_rate }}%
+            </div>
+            <div class="stat-detail" id="kpi-win-loss">{{ winning_trades }}W / {{ losing_trades }}L</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Profit Factor</div>
+            <div class="stat-value" id="kpi-profit-factor">
+                {{ profit_factor|floatformat:2 }}
+            </div>
+            <div class="stat-detail" id="kpi-profit-factor-detail">{{ total_wins|floatformat:2 }} / {{ total_losses|floatformat:2 }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Average Win</div>
+            <div class="stat-value positive" id="kpi-avg-win">${{ avg_win|floatformat:2 }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Average Loss</div>
+            <div class="stat-value negative" id="kpi-avg-loss">${{ avg_loss|floatformat:2 }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Expectancy</div>
+            <div class="stat-value" id="kpi-expectancy">
+                ${{ expectancy|floatformat:2 }}
+            </div>
+            <div class="stat-detail">Per trade</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Max Drawdown</div>
+            <div class="stat-value negative" id="kpi-max-drawdown">{{ max_drawdown|floatformat:2 }}%</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Net P&L</div>
+            <div class="stat-value" id="kpi-net-pl">
+                ${{ cumulative_pl|last|floatformat:2 }}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Balance History -->
+<div class="card">
+    <div class="chart-header">
+        <div>
+            <h3 style="margin: 0;">Balance History</h3>
+            <p class="chart-subtitle">Track your account balance over time</p>
+        </div>
+        <div class="time-selector-buttons">
+            <button class="time-btn" onclick="updateChart('balance', '1D')">1D</button>
+            <button class="time-btn" onclick="updateChart('balance', '1W')">1W</button>
+            <button class="time-btn" onclick="updateChart('balance', '1M')">1M</button>
+            <button class="time-btn" onclick="updateChart('balance', '1Y')">1Y</button>
+            <button class="time-btn active" onclick="updateChart('balance', 'ALL')">ALL</button>
+        </div>
+    </div>
+    <canvas id="balanceChart" style="max-height: 450px;"></canvas>
+</div>
+
+<!-- Cumulative P&L -->
+<div class="card">
+    <div class="chart-header">
+        <div>
+            <h3 style="margin: 0;">Cumulative Profit & Loss</h3>
+            <p class="chart-subtitle">Running total of realized profits and losses</p>
+        </div>
+        <div class="time-selector-buttons">
+            <button class="time-btn" onclick="updateChart('cumulative', '1D')">1D</button>
+            <button class="time-btn" onclick="updateChart('cumulative', '1W')">1W</button>
+            <button class="time-btn" onclick="updateChart('cumulative', '1M')">1M</button>
+            <button class="time-btn" onclick="updateChart('cumulative', '1Y')">1Y</button>
+            <button class="time-btn active" onclick="updateChart('cumulative', 'ALL')">ALL</button>
+        </div>
+    </div>
+    <canvas id="cumulativeChart" style="max-height: 450px;"></canvas>
+</div>
+
+<!-- P&L by Symbol -->
+<div class="card">
+    <div class="chart-header">
+        <div>
+            <h3 style="margin: 0;">Performance by Symbol</h3>
+            <p class="chart-subtitle">Which instruments are driving your returns</p>
+        </div>
+    </div>
+    <canvas id="symbolChart" style="max-height: 450px;"></canvas>
+</div>
+
+<!-- Two column layout -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 2rem;">
+    <!-- Win Rate Trend -->
+    <div class="card">
+        <div class="chart-header">
+            <div>
+                <h3 style="margin: 0;">Win Rate Trend</h3>
+                <p class="chart-subtitle">How your win rate evolves over time</p>
+            </div>
+            <div class="time-selector-buttons">
+                <button class="time-btn" onclick="updateChart('winrate', '1D')">1D</button>
+                <button class="time-btn" onclick="updateChart('winrate', '1W')">1W</button>
+                <button class="time-btn" onclick="updateChart('winrate', '1M')">1M</button>
+                <button class="time-btn" onclick="updateChart('winrate', '1Y')">1Y</button>
+                <button class="time-btn active" onclick="updateChart('winrate', 'ALL')">ALL</button>
+            </div>
+        </div>
+        <canvas id="winrateChart" style="max-height: 350px;"></canvas>
+    </div>
+
+    <!-- Drawdown Chart -->
+    <div class="card">
+        <div class="chart-header">
+            <div>
+                <h3 style="margin: 0;">Drawdown Analysis</h3>
+                <p class="chart-subtitle">Peak-to-trough decline percentage</p>
+            </div>
+            <div class="time-selector-buttons">
+                <button class="time-btn" onclick="updateChart('drawdown', '1D')">1D</button>
+                <button class="time-btn" onclick="updateChart('drawdown', '1W')">1W</button>
+                <button class="time-btn" onclick="updateChart('drawdown', '1M')">1M</button>
+                <button class="time-btn" onclick="updateChart('drawdown', '1Y')">1Y</button>
+                <button class="time-btn active" onclick="updateChart('drawdown', 'ALL')">ALL</button>
+            </div>
+        </div>
+        <canvas id="drawdownChart" style="max-height: 350px;"></canvas>
+    </div>
+</div>
+
+<!-- Monthly Returns -->
+<div class="card">
+    <div class="chart-header">
+        <div>
+            <h3 style="margin: 0;">Monthly Returns</h3>
+            <p class="chart-subtitle">Profitability by month</p>
+        </div>
+    </div>
+    <canvas id="monthlyChart" style="max-height: 450px;"></canvas>
+</div>
+
+<!-- Best and Worst Days -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 2rem;">
+    <div class="card">
+        <h3>Best Trading Days</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+            <thead>
+                <tr style="border-bottom: 2px solid #ddd;">
+                    <th style="text-align: left; padding: 0.75rem; color: #666;">Date</th>
+                    <th style="text-align: right; padding: 0.75rem; color: #666;">P&L</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for date, pl in best_days %}
+                <tr style="border-bottom: 1px solid #f0f0f0;">
+                    <td style="padding: 0.75rem;">{{ date }}</td>
+                    <td style="text-align: right; padding: 0.75rem; color: #27ae60; font-weight: 600;">${{ pl|floatformat:2 }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="2" style="padding: 1rem; text-align: center; color: #999;">No data available</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>Worst Trading Days</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+            <thead>
+                <tr style="border-bottom: 2px solid #ddd;">
+                    <th style="text-align: left; padding: 0.75rem; color: #666;">Date</th>
+                    <th style="text-align: right; padding: 0.75rem; color: #666;">P&L</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for date, pl in worst_days %}
+                <tr style="border-bottom: 1px solid #f0f0f0;">
+                    <td style="padding: 0.75rem;">{{ date }}</td>
+                    <td style="text-align: right; padding: 0.75rem; color: #e74c3c; font-weight: 600;">${{ pl|floatformat:2 }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="2" style="padding: 1rem; text-align: center; color: #999;">No data available</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Current Positions -->
+{% if positions %}
+<div class="card">
+    <h3>Current Open Positions</h3>
+    <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+        <thead>
+            <tr style="border-bottom: 2px solid #ddd;">
+                <th style="text-align: left; padding: 0.75rem; color: #666;">Symbol</th>
+                <th style="text-align: center; padding: 0.75rem; color: #666;">Quantity</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">Avg Price</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">Current Price</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">Unrealized P&L</th>
+                <th style="text-align: right; padding: 0.75rem; color: #666;">P&L %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for position in positions %}
+            <tr style="border-bottom: 1px solid #f0f0f0;">
+                <td style="padding: 0.75rem; font-weight: 600;">{{ position.symbol }}</td>
+                <td style="text-align: center; padding: 0.75rem;">{{ position.quantity }}</td>
+                <td style="text-align: right; padding: 0.75rem;">${{ position.average_price }}</td>
+                <td style="text-align: right; padding: 0.75rem;">${{ position.current_price }}</td>
+                <td style="text-align: right; padding: 0.75rem; font-weight: 600; {% if position.unrealized_pl > 0 %}color: #27ae60;{% elif position.unrealized_pl < 0 %}color: #e74c3c;{% endif %}">
+                    ${{ position.unrealized_pl|floatformat:2 }}
+                </td>
+                <td style="text-align: right; padding: 0.75rem; font-weight: 600; {% if position.unrealized_pl_percent > 0 %}color: #27ae60;{% elif position.unrealized_pl_percent < 0 %}color: #e74c3c;{% endif %}">
+                    {{ position.unrealized_pl_percent|floatformat:2 }}%
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- Chart.js Library -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<script>
+// Chart.js configuration
+Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif';
+Chart.defaults.color = '#666';
+
+// Store all data globally
+const allData = {
+    dates: {{ equity_dates|safe }},
+    balance: {{ equity_values|safe }},
+    cumulative: {{ cumulative_pl|safe }},
+    symbolLabels: {{ symbol_pl_labels|safe }},
+    symbolValues: {{ symbol_pl_values|safe }},
+    winrateDates: {{ win_rate_dates|safe }},
+    winrateValues: {{ win_rate_values|safe }},
+    drawdown: {{ drawdown_values|safe }},
+    monthlyLabels: {{ monthly_return_labels|safe }},
+    monthlyValues: {{ monthly_return_values|safe }},
+    trades: {{ trades_data|safe }}
+};
+
+// Store chart instances
+const charts = {};
+
+// Calculate KPIs from trades within date range
+function calculateKPIs(startDate, endDate) {
+    // Filter trades by date range
+    const filteredTrades = allData.trades.filter(trade => {
+        return trade.date >= startDate && trade.date <= endDate;
+    });
+
+    if (filteredTrades.length === 0) {
+        return {
+            totalTrades: 0,
+            winningTrades: 0,
+            losingTrades: 0,
+            winRate: 0,
+            totalWins: 0,
+            totalLosses: 0,
+            avgWin: 0,
+            avgLoss: 0,
+            profitFactor: 0,
+            expectancy: 0
+        };
+    }
+
+    // Track positions to calculate P&L
+    const positions = {};
+    let winningTrades = 0;
+    let losingTrades = 0;
+    let totalWins = 0;
+    let totalLosses = 0;
+
+    filteredTrades.forEach(trade => {
+        const symbol = trade.symbol;
+        if (!positions[symbol]) {
+            positions[symbol] = { quantity: 0, avgPrice: 0, realizedPL: 0 };
+        }
+
+        const pos = positions[symbol];
+
+        if (trade.type === 'BUY') {
+            if (pos.quantity >= 0) {
+                // Opening or adding to long
+                pos.avgPrice = ((pos.avgPrice * pos.quantity) + (trade.price * trade.quantity)) / (pos.quantity + trade.quantity);
+                pos.quantity += trade.quantity;
+            } else {
+                // Closing short
+                const closedQty = Math.min(trade.quantity, Math.abs(pos.quantity));
+                const pnl = (pos.avgPrice - trade.price) * closedQty;
+
+                if (pnl > 0) {
+                    winningTrades++;
+                    totalWins += pnl;
+                } else if (pnl < 0) {
+                    losingTrades++;
+                    totalLosses += Math.abs(pnl);
+                }
+
+                pos.quantity += trade.quantity;
+                if (pos.quantity > 0) {
+                    pos.avgPrice = trade.price;
+                }
+            }
+        } else { // SELL
+            if (pos.quantity > 0) {
+                // Closing long
+                const closedQty = Math.min(trade.quantity, pos.quantity);
+                const pnl = (trade.price - pos.avgPrice) * closedQty;
+
+                if (pnl > 0) {
+                    winningTrades++;
+                    totalWins += pnl;
+                } else if (pnl < 0) {
+                    losingTrades++;
+                    totalLosses += Math.abs(pnl);
+                }
+
+                pos.quantity -= trade.quantity;
+                if (pos.quantity < 0) {
+                    pos.avgPrice = trade.price;
+                }
+            } else {
+                // Opening short
+                pos.avgPrice = ((pos.avgPrice * Math.abs(pos.quantity)) + (trade.price * trade.quantity)) / (Math.abs(pos.quantity) + trade.quantity);
+                pos.quantity -= trade.quantity;
+            }
+        }
+    });
+
+    const completedTrades = winningTrades + losingTrades;
+    const winRate = completedTrades > 0 ? (winningTrades / completedTrades * 100) : 0;
+    const avgWin = winningTrades > 0 ? totalWins / winningTrades : 0;
+    const avgLoss = losingTrades > 0 ? totalLosses / losingTrades : 0;
+    const profitFactor = totalLosses > 0 ? totalWins / totalLosses : 0;
+    const expectancy = avgWin - avgLoss;
+
+    // Calculate max drawdown from balance data in the same date range
+    const balanceFiltered = [];
+    allData.dates.forEach((date, index) => {
+        if (date >= startDate && date <= endDate) {
+            balanceFiltered.push(allData.balance[index]);
+        }
+    });
+
+    let peak = 0;
+    let maxDrawdown = 0;
+    balanceFiltered.forEach(balance => {
+        if (balance > peak) peak = balance;
+        const drawdown = peak > 0 ? ((peak - balance) / peak * 100) : 0;
+        maxDrawdown = Math.max(maxDrawdown, drawdown);
+    });
+
+    // Calculate net P&L from cumulative data
+    const cumulativeFiltered = [];
+    allData.dates.forEach((date, index) => {
+        if (date >= startDate && date <= endDate) {
+            cumulativeFiltered.push(allData.cumulative[index]);
+        }
+    });
+    const netPL = cumulativeFiltered.length > 0 ? cumulativeFiltered[cumulativeFiltered.length - 1] - (cumulativeFiltered[0] || 0) : 0;
+
+    return {
+        totalTrades: filteredTrades.length,
+        winningTrades,
+        losingTrades,
+        winRate: winRate.toFixed(2),
+        totalWins,
+        totalLosses,
+        avgWin,
+        avgLoss,
+        profitFactor,
+        expectancy,
+        maxDrawdown,
+        netPL
+    };
+}
+
+// Update KPI display
+function updateKPIs(kpis, dateRangeText) {
+    document.getElementById('kpi-date-range').textContent = dateRangeText ? `(${dateRangeText})` : '';
+    document.getElementById('kpi-total-trades').textContent = kpis.totalTrades;
+
+    const winRateEl = document.getElementById('kpi-win-rate');
+    winRateEl.textContent = kpis.winRate + '%';
+    winRateEl.className = 'stat-value ' + (parseFloat(kpis.winRate) >= 50 ? 'positive' : 'negative');
+
+    document.getElementById('kpi-win-loss').textContent = `${kpis.winningTrades}W / ${kpis.losingTrades}L`;
+
+    const profitFactorEl = document.getElementById('kpi-profit-factor');
+    profitFactorEl.textContent = kpis.profitFactor.toFixed(2);
+    profitFactorEl.className = 'stat-value ' + (kpis.profitFactor >= 1 ? 'positive' : 'negative');
+
+    document.getElementById('kpi-profit-factor-detail').textContent = `${kpis.totalWins.toFixed(2)} / ${kpis.totalLosses.toFixed(2)}`;
+
+    document.getElementById('kpi-avg-win').textContent = '$' + kpis.avgWin.toFixed(2);
+    document.getElementById('kpi-avg-loss').textContent = '$' + kpis.avgLoss.toFixed(2);
+
+    const expectancyEl = document.getElementById('kpi-expectancy');
+    expectancyEl.textContent = '$' + kpis.expectancy.toFixed(2);
+    expectancyEl.className = 'stat-value ' + (kpis.expectancy > 0 ? 'positive' : 'negative');
+
+    document.getElementById('kpi-max-drawdown').textContent = kpis.maxDrawdown.toFixed(2) + '%';
+
+    const netPLEl = document.getElementById('kpi-net-pl');
+    netPLEl.textContent = '$' + kpis.netPL.toFixed(2);
+    netPLEl.className = 'stat-value ' + (kpis.netPL > 0 ? 'positive' : (kpis.netPL < 0 ? 'negative' : ''));
+}
+
+// Common chart configuration
+const commonOptions = {
+    responsive: true,
+    maintainAspectRatio: true,
+    interaction: {
+        intersect: false,
+        mode: 'index'
+    },
+    plugins: {
+        legend: {
+            display: false
+        }
+    }
+};
+
+// Filter data by date range
+function filterDataByRange(dates, values, range) {
+    if (range === 'ALL') {
+        return { dates, values };
+    }
+
+    let days;
+    switch(range) {
+        case '1D': days = 1; break;
+        case '1W': days = 7; break;
+        case '1M': days = 30; break;
+        case '1Y': days = 365; break;
+        default: return { dates, values };
+    }
+
+    const startIndex = Math.max(0, dates.length - days);
+    return {
+        dates: dates.slice(startIndex),
+        values: values.slice(startIndex)
+    };
+}
+
+// Filter data by custom date range
+function filterDataByDates(dates, values, startDate, endDate) {
+    const filtered = dates.map((date, index) => {
+        if (date >= startDate && date <= endDate) {
+            return { date, value: values[index] };
+        }
+        return null;
+    }).filter(item => item !== null);
+
+    return {
+        dates: filtered.map(item => item.date),
+        values: filtered.map(item => item.value)
+    };
+}
+
+// Create line chart with Balance History style
+function createLineChart(canvasId, data, options = {}) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+
+    if (charts[canvasId]) {
+        charts[canvasId].destroy();
+    }
+
+    const startValue = data.values[0];
+    const endValue = data.values[data.values.length - 1];
+    const change = endValue - startValue;
+    const changePercent = ((change / startValue) * 100).toFixed(2);
+    const isPositive = change >= 0;
+
+    const color = options.color || (isPositive ? '#27ae60' : '#e74c3c');
+    const bgColor = options.bgColor || (isPositive ? 'rgba(39, 174, 96, 0.1)' : 'rgba(231, 76, 60, 0.1)');
+
+    charts[canvasId] = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: data.dates,
+            datasets: [{
+                label: options.label || 'Value',
+                data: data.values,
+                borderColor: color,
+                backgroundColor: bgColor,
+                borderWidth: 3,
+                fill: true,
+                tension: 0.1,
+                pointRadius: 0,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: color,
+                pointHoverBorderColor: '#fff',
+                pointHoverBorderWidth: 2
+            }]
+        },
+        options: {
+            ...commonOptions,
+            plugins: {
+                ...commonOptions.plugins,
+                tooltip: {
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    padding: 12,
+                    titleColor: '#fff',
+                    bodyColor: '#fff',
+                    borderColor: color,
+                    borderWidth: 2,
+                    callbacks: {
+                        label: function(context) {
+                            const prefix = options.prefix || '$';
+                            const suffix = options.suffix || '';
+                            return options.label + ': ' + prefix + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + suffix;
+                        },
+                        afterLabel: function(context) {
+                            if (!options.showChange) return '';
+                            const currentValue = context.parsed.y;
+                            const diff = currentValue - startValue;
+                            const diffPercent = ((diff / startValue) * 100).toFixed(2);
+                            return 'Change: ' + (options.prefix || '$') + diff.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + (diff >= 0 ? '+' : '') + diffPercent + '%)';
+                        }
+                    }
+                },
+                subtitle: {
+                    display: options.showSubtitle !== false,
+                    text: 'Period: ' + (options.prefix || '$') + change.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + (change >= 0 ? '+' : '') + changePercent + '%)',
+                    color: color,
+                    font: {
+                        size: 14,
+                        weight: 'bold'
+                    },
+                    padding: {
+                        bottom: 10
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: options.beginAtZero || false,
+                    reverse: options.reverse || false,
+                    ticks: {
+                        callback: function(value) {
+                            const prefix = options.prefix || '$';
+                            const suffix = options.suffix || '';
+                            return prefix + value.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0}) + suffix;
+                        }
+                    },
+                    grid: {
+                        color: '#f0f0f0'
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        maxTicksLimit: 12,
+                        maxRotation: 0
+                    }
+                }
+            }
+        }
+    });
+}
+
+// Create bar chart
+function createBarChart(canvasId, labels, values, options = {}) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+
+    if (charts[canvasId]) {
+        charts[canvasId].destroy();
+    }
+
+    charts[canvasId] = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: options.label || 'Value',
+                data: values,
+                backgroundColor: values.map(v => v >= 0 ? 'rgba(39, 174, 96, 0.7)' : 'rgba(231, 76, 60, 0.7)'),
+                borderColor: values.map(v => v >= 0 ? '#27ae60' : '#e74c3c'),
+                borderWidth: 2
+            }]
+        },
+        options: {
+            ...commonOptions,
+            plugins: {
+                ...commonOptions.plugins,
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return options.label + ': $' + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    ticks: {
+                        callback: function(value) {
+                            return '$' + value.toLocaleString('en-US');
+                        }
+                    },
+                    grid: {
+                        color: function(context) {
+                            return context.tick.value === 0 ? '#999' : '#f0f0f0';
+                        },
+                        lineWidth: function(context) {
+                            return context.tick.value === 0 ? 2 : 1;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+// Update individual chart
+function updateChart(chartType, range) {
+    // Update button states for this chart
+    const buttons = event.target.parentElement.querySelectorAll('.time-btn');
+    buttons.forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+
+    let filtered;
+
+    switch(chartType) {
+        case 'balance':
+            filtered = filterDataByRange(allData.dates, allData.balance, range);
+            createLineChart('balanceChart', filtered, {
+                label: 'Balance',
+                showChange: true,
+                color: '#3498db',
+                bgColor: 'rgba(52, 152, 219, 0.1)'
+            });
+            break;
+
+        case 'cumulative':
+            filtered = filterDataByRange(allData.dates, allData.cumulative, range);
+            createLineChart('cumulativeChart', filtered, {
+                label: 'Cumulative P&L',
+                showChange: true
+            });
+            break;
+
+        case 'winrate':
+            filtered = filterDataByRange(allData.winrateDates, allData.winrateValues, range);
+            createLineChart('winrateChart', filtered, {
+                label: 'Win Rate',
+                prefix: '',
+                suffix: '%',
+                showChange: false,
+                color: '#9b59b6',
+                bgColor: 'rgba(155, 89, 182, 0.1)',
+                beginAtZero: true
+            });
+            break;
+
+        case 'drawdown':
+            filtered = filterDataByRange(allData.dates, allData.drawdown, range);
+            createLineChart('drawdownChart', filtered, {
+                label: 'Drawdown',
+                prefix: '',
+                suffix: '%',
+                showChange: false,
+                color: '#e74c3c',
+                bgColor: 'rgba(231, 76, 60, 0.1)',
+                reverse: true,
+                beginAtZero: true
+            });
+            break;
+    }
+}
+
+// Apply global time range to all charts
+function applyGlobalTimeRange(range) {
+    // Update global selector buttons
+    const buttons = document.querySelectorAll('#globalTimeSelector .time-btn');
+    buttons.forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+
+    // Update all individual chart selectors
+    document.querySelectorAll('.time-selector-buttons').forEach(selector => {
+        if (selector.id !== 'globalTimeSelector') {
+            selector.querySelectorAll('.time-btn').forEach((btn, index) => {
+                btn.classList.remove('active');
+                if ((range === '1D' && index === 0) ||
+                    (range === '1W' && index === 1) ||
+                    (range === '1M' && index === 2) ||
+                    (range === '1Y' && index === 3) ||
+                    (range === 'ALL' && index === 4)) {
+                    btn.classList.add('active');
+                }
+            });
+        }
+    });
+
+    // Update all charts
+    const filtered = filterDataByRange(allData.dates, allData.balance, range);
+    createLineChart('balanceChart', filtered, {
+        label: 'Balance',
+        showChange: true,
+        color: '#3498db',
+        bgColor: 'rgba(52, 152, 219, 0.1)'
+    });
+
+    const filteredCum = filterDataByRange(allData.dates, allData.cumulative, range);
+    createLineChart('cumulativeChart', filteredCum, {
+        label: 'Cumulative P&L',
+        showChange: true
+    });
+
+    const filteredWR = filterDataByRange(allData.winrateDates, allData.winrateValues, range);
+    createLineChart('winrateChart', filteredWR, {
+        label: 'Win Rate',
+        prefix: '',
+        suffix: '%',
+        showChange: false,
+        color: '#9b59b6',
+        bgColor: 'rgba(155, 89, 182, 0.1)',
+        beginAtZero: true
+    });
+
+    const filteredDD = filterDataByRange(allData.dates, allData.drawdown, range);
+    createLineChart('drawdownChart', filteredDD, {
+        label: 'Drawdown',
+        prefix: '',
+        suffix: '%',
+        showChange: false,
+        color: '#e74c3c',
+        bgColor: 'rgba(231, 76, 60, 0.1)',
+        reverse: true,
+        beginAtZero: true
+    });
+
+    // Update KPIs for the selected time range
+    const startDate = filtered.dates[0];
+    const endDate = filtered.dates[filtered.dates.length - 1];
+    const kpis = calculateKPIs(startDate, endDate);
+    const rangeLabels = {
+        '1D': 'Last Day',
+        '1W': 'Last Week',
+        '1M': 'Last Month',
+        '1Y': 'Last Year',
+        'ALL': 'All Time'
+    };
+    updateKPIs(kpis, rangeLabels[range]);
+}
+
+// Apply custom date range
+function applyCustomDateRange() {
+    const startDate = document.getElementById('startDate').value;
+    const endDate = document.getElementById('endDate').value;
+
+    if (!startDate || !endDate) {
+        alert('Please select both start and end dates');
+        return;
+    }
+
+    if (startDate > endDate) {
+        alert('Start date must be before end date');
+        return;
+    }
+
+    // Update all charts with custom range
+    const filtered = filterDataByDates(allData.dates, allData.balance, startDate, endDate);
+    if (filtered.dates.length === 0) {
+        alert('No data available for selected date range');
+        return;
+    }
+
+    // Reset all button states
+    document.querySelectorAll('.time-btn').forEach(btn => btn.classList.remove('active'));
+
+    createLineChart('balanceChart', filtered, {
+        label: 'Balance',
+        showChange: true,
+        color: '#3498db',
+        bgColor: 'rgba(52, 152, 219, 0.1)'
+    });
+
+    const filteredCum = filterDataByDates(allData.dates, allData.cumulative, startDate, endDate);
+    createLineChart('cumulativeChart', filteredCum, {
+        label: 'Cumulative P&L',
+        showChange: true
+    });
+
+    const filteredWR = filterDataByDates(allData.winrateDates, allData.winrateValues, startDate, endDate);
+    createLineChart('winrateChart', filteredWR, {
+        label: 'Win Rate',
+        prefix: '',
+        suffix: '%',
+        showChange: false,
+        color: '#9b59b6',
+        bgColor: 'rgba(155, 89, 182, 0.1)',
+        beginAtZero: true
+    });
+
+    const filteredDD = filterDataByDates(allData.dates, allData.drawdown, startDate, endDate);
+    createLineChart('drawdownChart', filteredDD, {
+        label: 'Drawdown',
+        prefix: '',
+        suffix: '%',
+        showChange: false,
+        color: '#e74c3c',
+        bgColor: 'rgba(231, 76, 60, 0.1)',
+        reverse: true,
+        beginAtZero: true
+    });
+
+    // Update KPIs for the custom date range
+    const kpis = calculateKPIs(startDate, endDate);
+    const dateRangeText = `${startDate} to ${endDate}`;
+    updateKPIs(kpis, dateRangeText);
+}
+
+// Initialize all charts
+window.addEventListener('DOMContentLoaded', function() {
+    // Set date input max values
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('endDate').value = today;
+    document.getElementById('endDate').max = today;
+
+    // Initial render with all data
+    createLineChart('balanceChart', {dates: allData.dates, values: allData.balance}, {
+        label: 'Balance',
+        showChange: true,
+        color: '#3498db',
+        bgColor: 'rgba(52, 152, 219, 0.1)'
+    });
+
+    createLineChart('cumulativeChart', {dates: allData.dates, values: allData.cumulative}, {
+        label: 'Cumulative P&L',
+        showChange: true
+    });
+
+    createBarChart('symbolChart', allData.symbolLabels, allData.symbolValues, {
+        label: 'P&L'
+    });
+
+    createLineChart('winrateChart', {dates: allData.winrateDates, values: allData.winrateValues}, {
+        label: 'Win Rate',
+        prefix: '',
+        suffix: '%',
+        showChange: false,
+        color: '#9b59b6',
+        bgColor: 'rgba(155, 89, 182, 0.1)',
+        beginAtZero: true
+    });
+
+    createLineChart('drawdownChart', {dates: allData.dates, values: allData.drawdown}, {
+        label: 'Drawdown',
+        prefix: '',
+        suffix: '%',
+        showChange: false,
+        color: '#e74c3c',
+        bgColor: 'rgba(231, 76, 60, 0.1)',
+        reverse: true,
+        beginAtZero: true
+    });
+
+    createBarChart('monthlyChart', allData.monthlyLabels, allData.monthlyValues, {
+        label: 'Monthly Return'
+    });
+});
+</script>
+
+<style>
+/* Chart styles */
+.chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.chart-subtitle {
+    color: #666;
+    margin: 0.25rem 0 0 0;
+    font-size: 0.875rem;
+}
+
+/* Stats grid */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.stat-card {
+    background: #f8f9fa;
+    padding: 1.5rem;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.stat-label {
+    color: #666;
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+}
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.stat-detail {
+    color: #999;
+    font-size: 0.875rem;
+}
+
+.positive {
+    color: #27ae60;
+}
+
+.negative {
+    color: #e74c3c;
+}
+
+/* Time selector buttons */
+.time-selector-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.time-btn {
+    padding: 0.5rem 1rem;
+    background: #f8f9fa;
+    border: 2px solid #ddd;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #666;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 50px;
+}
+
+.time-btn:hover {
+    background: #e9ecef;
+    border-color: #3498db;
+    color: #3498db;
+}
+
+.time-btn.active {
+    background: #3498db;
+    border-color: #3498db;
+    color: white;
+}
+
+.time-btn:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+}
+
+/* Date inputs and apply button */
+.date-input {
+    padding: 0.5rem 0.75rem;
+    border: 2px solid #ddd;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    color: #666;
+    font-family: inherit;
+}
+
+.date-input:focus {
+    outline: none;
+    border-color: #3498db;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+}
+
+.apply-btn {
+    padding: 0.5rem 1.5rem;
+    background: #27ae60;
+    border: 2px solid #27ae60;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: white;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.apply-btn:hover {
+    background: #229954;
+    border-color: #229954;
+}
+
+.apply-btn:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(39, 174, 96, 0.2);
+}
+</style>
+{% endblock %}

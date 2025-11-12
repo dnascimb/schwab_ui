@@ -1,0 +1,71 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Positions - Charles Schwab Futures{% endblock %}
+
+{% block content %}
+<h1 style="margin-bottom: 2rem; color: #2c3e50;">Current Positions</h1>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">Total Positions</div>
+        <div class="stat-value">{{ positions|length }}</div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-label">Total Market Value</div>
+        <div class="stat-value">${{ total_market_value|floatformat:2 }}</div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-label">Total Unrealized P&L</div>
+        <div class="stat-value {% if total_unrealized_pl >= 0 %}positive{% else %}negative{% endif %}">
+            ${{ total_unrealized_pl|floatformat:2 }}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Open Positions</h2>
+    {% if positions %}
+    <table>
+        <thead>
+            <tr>
+                <th>Symbol</th>
+                <th>Description</th>
+                <th>Quantity</th>
+                <th>Average Price</th>
+                <th>Current Price</th>
+                <th>Market Value</th>
+                <th>Unrealized P&L</th>
+                <th>P&L %</th>
+                <th>Last Updated</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for position in positions %}
+            <tr>
+                <td><strong>{{ position.symbol }}</strong></td>
+                <td>{{ position.description }}</td>
+                <td>{{ position.quantity }}</td>
+                <td>${{ position.average_price|floatformat:2 }}</td>
+                <td>${{ position.current_price|floatformat:2 }}</td>
+                <td>${{ position.market_value|floatformat:2 }}</td>
+                <td class="{% if position.unrealized_pl >= 0 %}positive{% else %}negative{% endif %}">
+                    ${{ position.unrealized_pl|floatformat:2 }}
+                </td>
+                <td class="{% if position.unrealized_pl_percent >= 0 %}positive{% else %}negative{% endif %}">
+                    {{ position.unrealized_pl_percent|floatformat:2 }}%
+                </td>
+                <td>{{ position.updated_at|date:"Y-m-d H:i" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <h3>No open positions</h3>
+        <p>You currently have no open futures positions</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
