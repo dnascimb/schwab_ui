@@ -5,10 +5,28 @@ A Django web application for tracking and analyzing futures trading performance 
 ## Features
 
 - **Dashboard Overview**: View account balance, net liquidating value, cash balance, and key metrics at a glance
+- **Interactive Calendar**:
+  - Month-by-month navigation with Sunday-Saturday layout
+  - Daily P&L display on calendar days with color-coded profits/losses
+  - Click any date to filter trades for that specific day
+  - Click weekends to filter by week
+  - Custom date range selection
+  - Highlights selected dates and date ranges
+- **Trade Journal with Charts**:
+  - Complete trade history with FIFO position matching
+  - TradingView-style candlestick charts for each trade (5-minute intraday data)
+  - Entry/exit markers with P&L calculations on charts
+  - Full-screen chart viewing
+  - Filter by outcome (all trades, winners only, losers only)
+  - Accurate ES futures P&L calculations ($50 per point, quarter-point increments)
+  - Trade-specific metrics: direction, quantity, entry/exit prices, points captured, hold duration
+- **Performance Summary**:
+  - Completed trades count
+  - Win rate with W/L breakdown
+  - Total P&L
+  - Average win and average loss statistics
 - **Statements**: Track historical account statements with beginning/ending balances and P&L
-- **Trades**: Complete trade history with filtering capabilities
 - **Positions**: Monitor current open positions with unrealized P&L
-- **Performance Metrics**: Analyze trading performance with win rates, profit factors, and detailed statistics
 
 ## Models
 
@@ -52,7 +70,7 @@ Performance analytics including:
 
 1. **Install Dependencies**
 ```bash
-pip install django
+pip install django yfinance
 ```
 
 2. **Navigate to Project Directory**
@@ -70,8 +88,12 @@ python manage.py migrate
 python manage.py createsuperuser
 ```
 
-5. **Load Sample Data (Optional)**
+5. **Generate Sample ES Trading Data (Optional)**
 ```bash
+# Generate realistic ES day trades based on actual market data
+python manage.py populate_realistic_es_trades --days 20
+
+# Or use the simpler sample data generator
 python manage.py populate_sample_data
 ```
 
@@ -161,12 +183,18 @@ schwab_dashboard/
 │   │       ├── base.html
 │   │       ├── dashboard.html
 │   │       ├── statements.html
-│   │       ├── trades.html
+│   │       ├── trades.html   # Interactive calendar & charts
 │   │       ├── positions.html
 │   │       └── performance.html
+│   ├── utils/                # Utility functions
+│   │   └── price_data.py     # Chart data fetching & processing
 │   └── management/
 │       └── commands/
-│           └── populate_sample_data.py
+│           ├── populate_sample_data.py
+│           ├── populate_es_daytrades.py
+│           └── populate_realistic_es_trades.py
+├── check_trades.py           # Trade data verification script
+├── verify_daily_pnl.py       # P&L calculation verification
 └── manage.py
 ```
 
@@ -178,7 +206,9 @@ The application uses SQLite by default. For production use, consider PostgreSQL 
 
 - **Backend**: Django 5.2.8
 - **Database**: SQLite (default)
-- **Frontend**: HTML5, CSS3
+- **Frontend**: HTML5, CSS3, JavaScript
+- **Charting**: TradingView Lightweight Charts v4.1.0
+- **Market Data**: yfinance (Yahoo Finance API)
 - **Python**: 3.8+
 
 ## Notes

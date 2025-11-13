@@ -1,0 +1,158 @@
+# Charles Schwab Futures Trading Dashboard - AI Context
+
+## Project Overview
+Django web application for tracking and analyzing ES futures day trading performance. Features interactive calendar, TradingView-style charts, and comprehensive trade analytics.
+
+## Key Technologies
+- **Backend**: Django 5.2.8
+- **Database**: SQLite
+- **Frontend**: HTML5, CSS3, vanilla JavaScript
+- **Charts**: TradingView Lightweight Charts v4.1.0
+- **Market Data**: yfinance (Yahoo Finance API for ES=F)
+
+## Core Models
+- **Trade**: Individual buy/sell transactions with date, symbol, type, quantity, price, commission, fees
+- **FuturesStatement**: Account statement snapshots
+- **Position**: Current open positions
+- **PerformanceMetric**: Aggregated trading statistics
+
+## Important Business Logic
+
+### ES Futures Specifications
+- **ES = E-mini S&P 500 futures**
+- **Tick size**: 0.25 points (quarter point)
+- **Point value**: $50 per point ($12.50 per quarter point)
+- **Commissions**: $2.50 per contract
+- **Fees**: $0.85 per contract
+- **Total round trip cost**: $6.70 per contract
+
+### P&L Calculation
+```python
+# For LONG trades:
+points = exit_price - entry_price
+pnl = points * quantity * 50.0 - (commissions + fees)
+
+# For SHORT trades:
+points = entry_price - exit_price
+pnl = points * quantity * 50.0 - (commissions + fees)
+```
+
+### FIFO Position Matching
+Trades are matched using First-In-First-Out (FIFO) to determine completed round trips:
+- BUY trades close SELL positions, or open new LONG positions
+- SELL trades close BUY positions, or open new SHORT positions
+- P&L is calculated when positions are closed
+- Daily P&L attributed to the exit date
+
+## Key Features
+
+### Interactive Calendar (trading/templates/trading/trades.html)
+- **Layout**: Sunday-Saturday week layout
+- **Navigation**: Month navigation with ◀ Month Year ▶ Today buttons
+- **Daily P&L**: Shows profit/loss on each calendar day (green for profit, red for loss)
+- **Click behavior**:
+  - Weekdays: Filter to single date
+  - Weekends: Filter to entire week
+- **Highlighting**:
+  - Selected date: Dark blue (#1976D2)
+  - Date range: Light purple (#B39DDB)
+  - Default: Today is highlighted and filtered by default
+
+### Trade Journal with Charts (trading/views.py)
+- **Chart data**: 5-minute intraday candlestick data from Yahoo Finance
+- **Chart markers**: Entry (blue arrow) and Exit (green/red arrow with P&L)
+- **Chart height**: 400px
+- **Data limitation**: yfinance only provides 5m data for last 60 days
+- **Filtering**: By date, date range, outcome (win/loss/all)
+
+### Chart Implementation (trading/utils/price_data.py)
+- `get_historical_prices()`: Fetch price data from Yahoo Finance
+- `build_trade_entry_exit_markers()`: Create entry/exit markers with P&L
+- `get_intraday_data_for_date()`: Fetch 5m data for specific date
+- Symbol mapping: ES → ES=F for Yahoo Finance
+
+## File Structure
+```
+trading/
+├── models.py              # Trade, FuturesStatement, Position, PerformanceMetric
+├── views.py               # Main view logic with FIFO matching and calendar generation
+├── urls.py                # URL routing
+├── admin.py               # Django admin configuration
+├── utils/
+│   └── price_data.py      # Chart data fetching and marker building
+├── management/commands/
+│   ├── populate_sample_data.py
+│   ├── populate_es_daytrades.py
+│   └── populate_realistic_es_trades.py  # Uses yfinance for realistic data
+└── templates/trading/
+    ├── base.html
+    ├── dashboard.html
+    ├── trades.html        # Interactive calendar and trade journal
+    ├── statements.html
+    ├── positions.html
+    └── performance.html
+```
+
+## Data Generation
+```bash
+# Generate realistic ES trades based on actual market data
+python manage.py populate_realistic_es_trades --days 20 --clear-es
+
+# Parameters:
+# --days: Number of trading days (default: 20)
+# --clear-es: Clear existing ES trades before generating
+```
+
+## Common Patterns
+
+### Adding New Features
+1. Update models.py if database changes needed
+2. Create/run migrations: `python manage.py makemigrations && python manage.py migrate`
+3. Update views.py for logic
+4. Update templates for UI
+5. Add utility functions to trading/utils/ if needed
+
+### Debugging Trade P&L
+```bash
+# Verify trade data and P&L calculations
+python verify_daily_pnl.py
+
+# Check trade date ranges
+python check_trades.py
+```
+
+### Calendar Filters
+Calendar filtering is handled via URL parameters:
+- `?date=YYYY-MM-DD` - Single date
+- `?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD` - Date range
+- `?outcome=win|loss|all` - Filter by trade outcome
+- `?symbol=ES` - Filter by symbol
+- `?year=YYYY&month=M` - Calendar month navigation
+
+## Styling Guidelines
+- Use inline styles for simplicity (no external CSS framework)
+- Color scheme:
+  - Primary: #2196F3 (blue)
+  - Success/Win: #27ae60 (green)
+  - Error/Loss: #e74c3c (red)
+  - Selected: #1976D2 (dark blue)
+  - Range: #B39DDB (purple)
+  - Neutral: #666 (gray)
+- Compact spacing to maximize vertical space
+- Responsive with flex-wrap
+
+## Important Notes
+- Always use timezone-aware datetimes (Django's timezone.now())
+- All prices must be quarter-point increments for ES (use round_to_quarter_point)
+- Charts require data within last 60 days (yfinance limitation)
+- P&L must include ES multiplier ($50/point) and subtract fees
+- FIFO matching ensures accurate trade pairing
+- Calendar state (year/month) must be preserved in all navigation functions
+
+## Future Enhancements (from README)
+- CSV import for Schwab exports
+- PDF statement parsing
+- Multiple symbol support (NQ, CL, GC, ZN)
+- Email alerts
+- Advanced filtering
+- Export to PDF/Excel

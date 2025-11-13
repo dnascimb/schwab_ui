@@ -57,12 +57,23 @@ def trades(request):
     """View for all trades with trade journal analysis"""
     from decimal import Decimal
     from collections import defaultdict
+    from datetime import datetime, timedelta
+    import calendar as cal
 
     all_trades = Trade.objects.all().order_by('trade_date')
 
     # Get filter parameters
-    symbol_filter = request.GET.get('symbol')
+    from django.utils import timezone
+
+    symbol_filter = request.GET.get('symbol', 'ES')  # Default to ES
     outcome_filter = request.GET.get('outcome')  # 'win', 'loss', or 'all'
+    date_filter = request.GET.get('date')  # Single date YYYY-MM-DD
+    start_date = request.GET.get('start_date')  # Date range start
+    end_date = request.GET.get('end_date')  # Date range end
+
+    # If no date filter is provided, default to today
+    if not date_filter and not start_date and not end_date:
+        date_filter = timezone.now().date().strftime('%Y-%m-%d')
 
     # Get all symbols for dropdown
     symbols = Trade.objects.values_list('symbol', flat=True).distinct().order_by('symbol')
@@ -88,7 +99,14 @@ def trades(request):
                     # Calculate metrics
                     entry_price = open_pos['trade'].price
                     exit_price = trade.price
-                    pl = (entry_price - exit_price) * close_qty
+
+                    # Calculate P&L with ES multiplier and fees
+                    points = float(entry_price - exit_price)
+                    ES_MULTIPLIER = 50.0
+                    pl = Decimal(str(points * close_qty * ES_MULTIPLIER))
+                    pl -= (open_pos['trade'].commission + open_pos['trade'].fees +
+                           trade.commission + trade.fees)
+
                     pl_percent = ((entry_price - exit_price) / entry_price * 100) if entry_price > 0 else Decimal('0')
                     duration = trade.trade_date - open_pos['trade'].trade_date
 
@@ -141,7 +159,14 @@ def trades(request):
                     # Calculate metrics
                     entry_price = open_pos['trade'].price
                     exit_price = trade.price
-                    pl = (exit_price - entry_price) * close_qty
+
+                    # Calculate P&L with ES multiplier and fees
+                    points = float(exit_price - entry_price)
+                    ES_MULTIPLIER = 50.0
+                    pl = Decimal(str(points * close_qty * ES_MULTIPLIER))
+                    pl -= (open_pos['trade'].commission + open_pos['trade'].fees +
+                           trade.commission + trade.fees)
+
                     pl_percent = ((exit_price - entry_price) / entry_price * 100) if entry_price > 0 else Decimal('0')
                     duration = trade.trade_date - open_pos['trade'].trade_date
 
@@ -190,6 +215,80 @@ def trades(request):
     if outcome_filter and outcome_filter != 'all':
         trade_journal = [t for t in trade_journal if t['outcome'] == outcome_filter.upper()]
 
+    # Apply date filters
+    if date_filter:
+        # Single date filter
+        try:
+            filter_date = datetime.strptime(date_filter, '%Y-%m-%d').date()
+            trade_journal = [t for t in trade_journal if t['exit_date'].date() == filter_date]
+        except ValueError:
+            pass
+    elif start_date and end_date:
+        # Date range filter
+        try:
+            start = datetime.strptime(start_date, '%Y-%m-%d').date()
+            end = datetime.strptime(end_date, '%Y-%m-%d').date()
+            trade_journal = [t for t in trade_journal if start <= t['exit_date'].date() <= end]
+        except ValueError:
+            pass
+
+    # Calculate daily P&L for calendar (before applying outcome filter)
+    # Use all trades for the symbol to show daily totals
+    daily_pnl = defaultdict(Decimal)
+    all_journal_for_symbol = []
+
+    # Rebuild journal for selected symbol only (for calendar)
+    if symbol_filter:
+        temp_positions = defaultdict(list)
+        ES_MULTIPLIER = 50.0
+
+        for trade in all_trades.filter(symbol=symbol_filter):
+            sym = trade.symbol
+
+            if trade.trade_type == 'BUY':
+                remaining_qty = trade.quantity
+                while remaining_qty > 0 and temp_positions[sym]:
+                    open_pos = temp_positions[sym][0]
+                    if open_pos['type'] == 'SELL':
+                        close_qty = min(remaining_qty, open_pos['remaining_qty'])
+                        points = float(open_pos['trade'].price - trade.price)
+                        pl = Decimal(str(points * close_qty * ES_MULTIPLIER))
+                        pl -= (open_pos['trade'].commission + open_pos['trade'].fees + trade.commission + trade.fees)
+
+                        daily_pnl[trade.trade_date.date()] += pl
+
+                        open_pos['remaining_qty'] -= close_qty
+                        remaining_qty -= close_qty
+                        if open_pos['remaining_qty'] == 0:
+                            temp_positions[sym].pop(0)
+                    else:
+                        break
+
+                if remaining_qty > 0:
+                    temp_positions[sym].append({'trade': trade, 'type': 'BUY', 'remaining_qty': remaining_qty})
+
+            else:  # SELL
+                remaining_qty = trade.quantity
+                while remaining_qty > 0 and temp_positions[sym]:
+                    open_pos = temp_positions[sym][0]
+                    if open_pos['type'] == 'BUY':
+                        close_qty = min(remaining_qty, open_pos['remaining_qty'])
+                        points = float(trade.price - open_pos['trade'].price)
+                        pl = Decimal(str(points * close_qty * ES_MULTIPLIER))
+                        pl -= (open_pos['trade'].commission + open_pos['trade'].fees + trade.commission + trade.fees)
+
+                        daily_pnl[trade.trade_date.date()] += pl
+
+                        open_pos['remaining_qty'] -= close_qty
+                        remaining_qty -= close_qty
+                        if open_pos['remaining_qty'] == 0:
+                            temp_positions[sym].pop(0)
+                    else:
+                        break
+
+                if remaining_qty > 0:
+                    temp_positions[sym].append({'trade': trade, 'type': 'SELL', 'remaining_qty': remaining_qty})
+
     # Calculate summary statistics
     total_trades = len(trade_journal)
     winning_trades = len([t for t in trade_journal if t['outcome'] == 'WIN'])
@@ -199,11 +298,158 @@ def trades(request):
     avg_win = sum(t['pl'] for t in trade_journal if t['outcome'] == 'WIN') / winning_trades if winning_trades > 0 else Decimal('0')
     avg_loss = sum(abs(t['pl']) for t in trade_journal if t['outcome'] == 'LOSS') / losing_trades if losing_trades > 0 else Decimal('0')
 
+    # Fetch intraday price data for each trade (only for ES symbol)
+    if symbol_filter == 'ES':
+        from .utils.price_data import (
+            get_intraday_data_for_date,
+            build_trade_entry_exit_markers,
+            serialize_for_json
+        )
+        from collections import defaultdict
+
+        # Group trades by exit date to minimize API calls
+        trades_by_date = defaultdict(list)
+        for trade in trade_journal:
+            trade_date = trade['exit_date'].date()
+            trades_by_date[trade_date].append(trade)
+
+        # Fetch price data once per unique date
+        price_data_cache = {}
+        for trade_date in trades_by_date.keys():
+            price_data = get_intraday_data_for_date('ES', trade_date, interval='5m')
+            if price_data:
+                price_data_cache[trade_date] = price_data
+
+        # Attach price data and markers to each trade
+        for trade in trade_journal:
+            trade_date = trade['exit_date'].date()
+            if trade_date in price_data_cache:
+                trade['chart_data'] = serialize_for_json(price_data_cache[trade_date])
+                markers = build_trade_entry_exit_markers(trade['entry_trade'], trade['exit_trade'])
+                trade['chart_markers'] = serialize_for_json(markers)
+                trade['has_chart'] = True
+            else:
+                trade['has_chart'] = False
+
+    # Generate calendar data for current month
+    from django.utils import timezone
+    from datetime import date
+    today = timezone.now().date()
+
+    # Get month and year from request parameters, default to current month/year
+    try:
+        current_year = int(request.GET.get('year', today.year))
+        current_month = int(request.GET.get('month', today.month))
+        # Validate month is in range 1-12
+        if not (1 <= current_month <= 12):
+            current_month = today.month
+            current_year = today.year
+    except (ValueError, TypeError):
+        current_year = today.year
+        current_month = today.month
+
+    # Calculate previous and next month/year
+    if current_month == 1:
+        prev_month = 12
+        prev_year = current_year - 1
+    else:
+        prev_month = current_month - 1
+        prev_year = current_year
+
+    if current_month == 12:
+        next_month = 1
+        next_year = current_year + 1
+    else:
+        next_month = current_month + 1
+        next_year = current_year
+
+    # Parse selected date if provided
+    selected_date_obj = None
+    if date_filter:
+        try:
+            selected_date_obj = datetime.strptime(date_filter, '%Y-%m-%d').date()
+        except:
+            pass
+
+    # Parse date range if provided
+    start_date_obj = None
+    end_date_obj = None
+    if start_date:
+        try:
+            start_date_obj = datetime.strptime(start_date, '%Y-%m-%d').date()
+        except:
+            pass
+    if end_date:
+        try:
+            end_date_obj = datetime.strptime(end_date, '%Y-%m-%d').date()
+        except:
+            pass
+
+    # Set Sunday as first day of week
+    cal.setfirstweekday(cal.SUNDAY)
+
+    # Generate calendar weeks
+    month_calendar = cal.monthcalendar(current_year, current_month)
+    calendar_data = []
+
+    for week in month_calendar:
+        week_data = []
+        for day in week:
+            if day == 0:
+                week_data.append(None)
+            else:
+                date_obj = datetime(current_year, current_month, day).date()
+                day_pnl = daily_pnl.get(date_obj, Decimal('0'))
+
+                # weekday(): Monday=0, Tuesday=1, ..., Saturday=5, Sunday=6
+                weekday_num = date_obj.weekday()
+                is_weekend = weekday_num in [5, 6]  # Saturday and Sunday
+
+                # Check if date is in selected range
+                is_in_range = False
+                if start_date_obj and end_date_obj:
+                    is_in_range = start_date_obj <= date_obj <= end_date_obj
+
+                # Determine if this date should be highlighted
+                # Priority: single date > date range
+                is_selected = selected_date_obj and date_obj == selected_date_obj
+                if not is_selected and is_in_range:
+                    is_selected = True
+
+                week_data.append({
+                    'day': day,
+                    'date': date_obj,
+                    'pnl': day_pnl,
+                    'has_trades': day_pnl != 0,
+                    'is_today': date_obj == today,
+                    'is_selected': is_selected,
+                    'is_in_range': is_in_range,
+                    'is_weekend': is_weekend,
+                    'weekday_name': date_obj.strftime('%A'),  # For debugging
+                })
+        calendar_data.append(week_data)
+
+    month_name = cal.month_name[current_month]
+
     context = {
         'trade_journal': trade_journal[:50],  # Show 50 most recent completed trades
         'symbols': symbols,
         'selected_symbol': symbol_filter,
         'selected_outcome': outcome_filter or 'all',
+        'selected_date': date_filter,
+        'selected_start_date': start_date,
+        'selected_end_date': end_date,
+
+        # Calendar data
+        'calendar_data': calendar_data,
+        'month_name': month_name,
+        'current_month': current_month,
+        'current_year': current_year,
+        'prev_month': prev_month,
+        'prev_year': prev_year,
+        'next_month': next_month,
+        'next_year': next_year,
+        'today': today,
 
         # Summary stats
         'total_completed_trades': total_trades,
